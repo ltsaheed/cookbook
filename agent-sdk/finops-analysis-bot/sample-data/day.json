@@ -1,0 +1,250 @@
+{
+  "business_id": "cursor",
+  "report_date": "2026-11-29",
+  "turns": [
+    {
+      "turn_id": "turn_0001",
+      "session_id": "ses_0001",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T09:00:00.000Z",
+      "model": "grok-4.7",
+      "input_tokens": 1000,
+      "output_tokens": 200,
+      "cost_usd": "1.50",
+      "team": "platform",
+      "category": "feature",
+      "feature_key": "canvas",
+      "bugfix_key": null,
+      "ticket_id": "T-100",
+      "ticket_status": "done",
+      "outcome": "success",
+      "tool_calls": [
+        { "name": "Read", "cost_usd": "0.02", "outcome": "success" },
+        { "name": "Grep", "cost_usd": "0.01", "outcome": "success" }
+      ]
+    },
+    {
+      "turn_id": "turn_0002",
+      "session_id": "ses_0001",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T09:20:00.000Z",
+      "model": "grok-4.7",
+      "input_tokens": 2000,
+      "output_tokens": 400,
+      "cost_usd": "2.50",
+      "team": "platform",
+      "category": "feature",
+      "feature_key": "canvas",
+      "bugfix_key": null,
+      "ticket_id": "T-100",
+      "ticket_status": "done",
+      "outcome": "success",
+      "tool_calls": [
+        { "name": "Shell", "cost_usd": "0.05", "outcome": "success" }
+      ]
+    },
+    {
+      "turn_id": "turn_0003",
+      "session_id": "ses_0002",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T11:00:00.000Z",
+      "model": "grok-4.7",
+      "input_tokens": 1500,
+      "output_tokens": 300,
+      "cost_usd": "3.00",
+      "team": "agents",
+      "category": "feature",
+      "feature_key": "cloud-agent",
+      "bugfix_key": null,
+      "ticket_id": "T-200",
+      "ticket_status": "in_progress",
+      "outcome": "success",
+      "tool_calls": [
+        { "name": "Read", "cost_usd": "0.02", "outcome": "success" }
+      ]
+    },
+    {
+      "turn_id": "turn_0004",
+      "session_id": "ses_0002",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T11:40:00.000Z",
+      "model": "grok-4.7",
+      "input_tokens": 8000,
+      "output_tokens": 2000,
+      "cost_usd": "6.50",
+      "team": "agents",
+      "category": "feature",
+      "feature_key": "cloud-agent",
+      "bugfix_key": null,
+      "ticket_id": "T-200",
+      "ticket_status": "failed",
+      "outcome": "failure",
+      "tool_calls": [
+        { "name": "Shell", "cost_usd": "0.20", "outcome": "failure" },
+        { "name": "WebSearch", "cost_usd": "0.04", "outcome": "success" }
+      ]
+    },
+    {
+      "turn_id": "turn_0005",
+      "session_id": "ses_0003",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T13:00:00.000Z",
+      "model": "composer-2",
+      "input_tokens": 400,
+      "output_tokens": 80,
+      "cost_usd": "0.75",
+      "team": "ide",
+      "category": "bugfix",
+      "feature_key": null,
+      "bugfix_key": "tab-flicker",
+      "ticket_id": "T-300",
+      "ticket_status": "in_progress",
+      "outcome": "success",
+      "tool_calls": [
+        { "name": "Grep", "cost_usd": "0.01", "outcome": "success" }
+      ]
+    },
+    {
+      "turn_id": "turn_0006",
+      "session_id": "ses_0003",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T13:25:00.000Z",
+      "model": "composer-2",
+      "input_tokens": 900,
+      "output_tokens": 150,
+      "cost_usd": "1.50",
+      "team": "ide",
+      "category": "bugfix",
+      "feature_key": null,
+      "bugfix_key": "tab-flicker",
+      "ticket_id": "T-300",
+      "ticket_status": "in_progress",
+      "outcome": "success",
+      "tool_calls": [
+        { "name": "Shell", "cost_usd": "0.03", "outcome": "success" }
+      ]
+    },
+    {
+      "turn_id": "turn_0007",
+      "session_id": "ses_0004",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T15:00:00.000Z",
+      "model": "gpt-5.3-codex",
+      "input_tokens": 1200,
+      "output_tokens": 200,
+      "cost_usd": "2.00",
+      "team": "ide",
+      "category": "bugfix",
+      "feature_key": null,
+      "bugfix_key": "login-loop",
+      "ticket_id": "T-400",
+      "ticket_status": "in_progress",
+      "outcome": "success",
+      "tool_calls": [
+        { "name": "Read", "cost_usd": "0.01", "outcome": "success" }
+      ]
+    },
+    {
+      "turn_id": "turn_0008",
+      "session_id": "ses_0004",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T15:30:00.000Z",
+      "model": "gpt-5.3-codex",
+      "input_tokens": 3000,
+      "output_tokens": 700,
+      "cost_usd": "4.00",
+      "team": "ide",
+      "category": "bugfix",
+      "feature_key": null,
+      "bugfix_key": "login-loop",
+      "ticket_id": "T-400",
+      "ticket_status": "failed",
+      "outcome": "failure",
+      "tool_calls": [
+        { "name": "Shell", "cost_usd": "0.10", "outcome": "failure" }
+      ]
+    },
+    {
+      "turn_id": "turn_0009",
+      "session_id": "ses_0005",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T17:10:00.000Z",
+      "model": "composer-2",
+      "input_tokens": 300,
+      "output_tokens": 50,
+      "cost_usd": "0.40",
+      "team": "platform",
+      "category": "investigation",
+      "feature_key": null,
+      "bugfix_key": null,
+      "ticket_id": null,
+      "ticket_status": null,
+      "outcome": "success",
+      "tool_calls": [
+        { "name": "Grep", "cost_usd": "0.01", "outcome": "success" }
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "session_id": "ses_0001",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T09:00:00.000Z",
+      "model": "grok-4.7",
+      "cost_usd": "4.00",
+      "team": "platform",
+      "outcome": "success",
+      "turn_count": 2,
+      "ticket_id": "T-100",
+      "ticket_status": "done"
+    },
+    {
+      "session_id": "ses_0002",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T11:00:00.000Z",
+      "model": "grok-4.7",
+      "cost_usd": "9.50",
+      "team": "agents",
+      "outcome": "failure",
+      "turn_count": 2,
+      "ticket_id": "T-200",
+      "ticket_status": "failed"
+    },
+    {
+      "session_id": "ses_0003",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T13:00:00.000Z",
+      "model": "composer-2",
+      "cost_usd": "2.25",
+      "team": "ide",
+      "outcome": "success",
+      "turn_count": 2,
+      "ticket_id": "T-300",
+      "ticket_status": "in_progress"
+    },
+    {
+      "session_id": "ses_0004",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T15:00:00.000Z",
+      "model": "gpt-5.3-codex",
+      "cost_usd": "6.00",
+      "team": "ide",
+      "outcome": "failure",
+      "turn_count": 2,
+      "ticket_id": "T-400",
+      "ticket_status": "failed"
+    },
+    {
+      "session_id": "ses_0005",
+      "business_id": "cursor",
+      "started_at": "2026-11-29T17:10:00.000Z",
+      "model": "composer-2",
+      "cost_usd": "0.40",
+      "team": "platform",
+      "outcome": "success",
+      "turn_count": 1,
+      "ticket_id": null,
+      "ticket_status": null
+    }
+  ]
+}
