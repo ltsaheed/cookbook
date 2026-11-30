@@ -76,8 +76,9 @@ export function cents(usd: string): number {
   return Number(whole) * 100 + Number(digits.slice(0, 2)) + (Number(digits[2]) >= 5 ? 1 : 0);
 }
 
+/** Whole cents as dollars, with thousands separators. */
 export function usd(value: number): string {
-  return `$${(value / 100).toFixed(2)}`;
+  return `$${count(Math.floor(value / 100))}.${String(value % 100).padStart(2, "0")}`;
 }
 
 /** Average in dollars to four decimals. No rows prints $0.0000. */
@@ -86,7 +87,7 @@ export function average(total: number, rows: number): string {
     return "$0.0000";
   }
   const tenThousandths = Math.round((total * 100) / rows);
-  return `$${Math.floor(tenThousandths / 10000)}.${String(tenThousandths % 10000).padStart(4, "0")}`;
+  return `$${count(Math.floor(tenThousandths / 10000))}.${String(tenThousandths % 10000).padStart(4, "0")}`;
 }
 
 /** Percent to one decimal. A zero whole prints 0.0%. */
@@ -99,6 +100,11 @@ export function share(part: number, whole: number): string {
 
 export function count(value: number): string {
   return value.toLocaleString("en-US");
+}
+
+/** "1 turn", "2 turns", "1,200 turns". */
+export function countOf(value: number, noun: string): string {
+  return `${count(value)} ${noun}${value === 1 ? "" : "s"}`;
 }
 
 function order(left: { key: string; cents: number }, right: { key: string; cents: number }): number {

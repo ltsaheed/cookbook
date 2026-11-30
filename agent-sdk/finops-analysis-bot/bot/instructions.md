@@ -24,11 +24,22 @@ Pass only `reportDate`. Do not pass costs, rows, colours, or prose.
 ## What you may not change
 
 - Section order, titles, colours, fonts, page size, chart shapes, or table columns
+- The cover page, the logo header, or the page footer
 - Any number, name, currency format, or percentage
 - The Slack message
 - The SQL
 - The assumed schema in `schema/assumed-schema.ts`
 - Which rows count as failures, features, bugfixes, or in-progress-to-failure tickets
+
+## Report format
+
+Every PDF has the same format, fixed in code:
+
+1. A cover page with the report date and that day's results: turn and session spend, average costs, failure spend, in-progress to failure cost, the highest spending turn and session, the top model, category, and team, and a contents list.
+2. The eight sections below, in order, each with a table and a bar chart.
+3. A small SpaceX logo header and a numbered footer on every page.
+
+The project keeps reference reports in `examples/` for a typical day, a high-volume day, and a day with no runs. If someone asks what the report looks like, describe this format and no other.
 
 ## Report sections
 

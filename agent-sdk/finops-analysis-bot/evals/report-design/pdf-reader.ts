@@ -16,6 +16,8 @@ export type PdfRect = {
 
 export type PdfPage = {
   rects: PdfRect[];
+  /** Filled shapes that are not rectangles. The logo outlines are the only ones the report draws. */
+  outlines: number;
   /** Text runs in draw order. A wrapped paragraph is one run per line. */
   text: string[];
 };
@@ -23,6 +25,7 @@ export type PdfPage = {
 const STREAM = /stream\n([\s\S]*?)\nendstream/g;
 const RECT = /^(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re$/;
 const FILL_COLOR = /^([\d.]+) ([\d.]+) ([\d.]+) scn$/;
+const MOVE_TO = /^-?[\d.]+ -?[\d.]+ m$/;
 const SHOW_TEXT = /^\[(.*)\] TJ$/;
 const HEX_RUN = /<([0-9a-fA-F]*)>/g;
 
@@ -34,9 +37,10 @@ function hex(channel: string): string {
 }
 
 function readPage(stream: string): PdfPage {
-  const page: PdfPage = { rects: [], text: [] };
+  const page: PdfPage = { rects: [], outlines: 0, text: [] };
   let color = "#000000";
   let pending: Omit<PdfRect, "color">[] = [];
+  let outline = false;
   for (const line of stream.split("\n")) {
     const rect = RECT.exec(line);
     if (rect) {
@@ -53,9 +57,15 @@ function readPage(stream: string): PdfPage {
       color = `#${hex(fillColor[1] ?? "0")}${hex(fillColor[2] ?? "0")}${hex(fillColor[3] ?? "0")}`;
       continue;
     }
+    if (MOVE_TO.test(line)) {
+      outline = true;
+      continue;
+    }
     if (line === "f") {
       page.rects.push(...pending.map((box) => ({ ...box, color })));
+      page.outlines += outline ? 1 : 0;
       pending = [];
+      outline = false;
       continue;
     }
     const shown = SHOW_TEXT.exec(line);

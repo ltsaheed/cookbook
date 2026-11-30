@@ -1,9 +1,25 @@
-import { readSampleFile } from "../../bot/lib/sample.js";
+import { readSampleFile, type SampleFileName } from "../../bot/lib/sample.js";
 import type { SectionId } from "../../bot/lib/theme.js";
 import type { ReportView, SectionView } from "./layout.js";
 import type { RawSession, RawToolCall, RawTurn } from "./oracle.js";
 
+/**
+ * A report day, with the date as the cover writes it and its UTC window.
+ * These are written out so the evals do not reuse the report's date code.
+ */
+export type ReportDay = { date: string; written: string; window: string };
+
 export const REPORT_DATE = "2026-11-29";
+export const DEFAULT_DAY: ReportDay = {
+  date: REPORT_DATE,
+  written: "Sunday, 29 November 2026",
+  window: "2026-11-29 00:00 to 2026-11-30 00:00",
+};
+const BUSY_DAY: ReportDay = {
+  date: "2026-11-27",
+  written: "Friday, 27 November 2026",
+  window: "2026-11-27 00:00 to 2026-11-28 00:00",
+};
 export const BUSINESS_ID = "cursor";
 
 /**
@@ -24,6 +40,8 @@ export type RenderCase = CaseBase & {
   kind: "renders";
   turns: RawTurn[];
   sessions: RawSession[];
+  /** Defaults to DEFAULT_DAY. */
+  day?: ReportDay;
   /** Exactly these sections must print "No rows." */
   empty: SectionId[];
   minPages?: number;
@@ -114,8 +132,8 @@ function barWidths(view: ReportView, sectionId: SectionId): number[] {
   return section(view, sectionId)?.bars.map((bar) => bar.bar?.width ?? 0) ?? [];
 }
 
-function sample(): { turns: RawTurn[]; sessions: RawSession[] } {
-  const file = readSampleFile();
+function sample(name: SampleFileName): { turns: RawTurn[]; sessions: RawSession[] } {
+  const file = readSampleFile(name);
   return { turns: file.turns as RawTurn[], sessions: file.sessions as RawSession[] };
 }
 
@@ -258,9 +276,26 @@ const renderCases: RenderCase[] = [
     id: "correct-sample-day",
     group: "correct",
     kind: "renders",
-    description: "The committed sample day. Every section has rows.",
-    ...sample(),
+    description: "The committed sample day behind examples/standard-day. Every section has rows.",
+    ...sample("day.json"),
     empty: [],
+  },
+  {
+    id: "correct-high-volume-day",
+    group: "correct",
+    kind: "renders",
+    description:
+      "The committed busy day behind examples/high-volume-day. Four-figure totals print with thousands separators and a table runs over a page.",
+    ...sample("high-volume-day.json"),
+    day: BUSY_DAY,
+    empty: [],
+    facts: (view) => {
+      const findings: string[] = [];
+      const turnSpend = view.cover.tiles[0]?.value.value;
+      if (turnSpend !== "$1,527.78") findings.push(`the cover shows turn spend ${turnSpend}`);
+      if (!view.sections.some((item) => item.headerRows > 1)) findings.push("no table ran over a page");
+      return findings;
+    },
   },
   {
     id: "correct-mixed-day",
@@ -515,7 +550,7 @@ const renderCases: RenderCase[] = [
       const failures = section(view, "expenditure_on_failures");
       const findings: string[] = [];
       if (barWidths(view, "expenditure_on_failures")[0] !== 0) findings.push("the success bar was drawn");
-      if (!failures?.notes[0]?.includes("100.0%")) findings.push("failure share is not 100.0%");
+      if (!failures?.tiles[0]?.note.value.startsWith("100.0%")) findings.push("failure share is not 100.0%");
       return findings;
     },
   },
@@ -535,11 +570,10 @@ const renderCases: RenderCase[] = [
     ],
     empty: ["expenditure_on_failures", "tool_calls", "ticket_in_progress_to_failure"],
     facts: (view) => {
-      const summary = view.marks.find((mark) => mark.kind === "text" && mark.role === "page_summary");
-      const text = summary?.kind === "text" ? summary.value : "";
-      return text.includes("Turn spend $3.00") && text.includes("Session spend $325.50")
+      const [turnSpend, sessionSpend] = view.cover.tiles.map((tile) => tile.value.value);
+      return turnSpend === "$3.00" && sessionSpend === "$325.50"
         ? []
-        : [`page summary reads ${text}`];
+        : [`the cover shows turn spend ${turnSpend} and session spend ${sessionSpend}`];
     },
   },
   {

@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { DailyReport } from "../bot/lib/metrics.js";
-import type { LayoutMark, MarkRole } from "../bot/lib/pdf.js";
-import type { SectionId } from "../bot/lib/theme.js";
+import type { LayoutMark, MarkRole, MarkSection } from "../bot/lib/pdf.js";
+import { theme } from "../bot/lib/theme.js";
 import { designCases, type CaseGroup } from "../evals/report-design/cases.js";
 import { failedAreas, runCase, sameLabel, type Tamper } from "../evals/report-design/checks.js";
 
 type Match = (mark: LayoutMark) => boolean;
 
-function at(section: SectionId, role: MarkRole, row?: number, column?: number): Match {
+function at(section: MarkSection, role: MarkRole, row?: number, column?: number): Match {
   return (mark) =>
     mark.section === section &&
     mark.role === role &&
@@ -22,6 +22,16 @@ function change(marks: LayoutMark[], match: Match, edit: (mark: LayoutMark) => L
   const index = marks.findIndex(match);
   assert.ok(index >= 0, "the tamper matched no mark");
   return marks.map((mark, position) => (position === index ? edit(mark) : mark));
+}
+
+/** Edits every mark that matches. */
+function changeAll(marks: LayoutMark[], match: Match, edit: (mark: LayoutMark) => LayoutMark): LayoutMark[] {
+  assert.ok(marks.some(match), "the tamper matched no mark");
+  return marks.map((mark) => (match(mark) ? edit(mark) : mark));
+}
+
+function retext(value: string): (mark: LayoutMark) => LayoutMark {
+  return (mark) => (mark.kind === "text" ? { ...mark, value } : mark);
 }
 
 function drop(marks: LayoutMark[], match: Match): LayoutMark[] {
@@ -128,8 +138,14 @@ const breakages: Breakage[] = [
   {
     name: "session spend is added to turn spend",
     caseId: MIXED,
-    area: "structure",
+    area: "cover",
     tamper: report((built) => ({ turnSpendCents: built.turnSpendCents + built.sessionSpendCents })),
+  },
+  {
+    name: "the cover names the wrong top model",
+    caseId: MIXED,
+    area: "cover",
+    tamper: report((built) => ({ byModel: [...built.byModel].reverse() })),
   },
   {
     name: "the Slack highlights name the wrong top team",
@@ -141,15 +157,52 @@ const breakages: Breakage[] = [
     name: "a bar is not in proportion to its amount",
     caseId: MIXED,
     area: "breakdown_by_team",
-    tamper: { marks: (marks) => change(marks, at("breakdown_by_team", "bar", 1), (mark) => ({ ...mark, width: 180 })) },
+    tamper: {
+      marks: (marks) =>
+        change(marks, at("breakdown_by_team", "bar", 1), (mark) => ({ ...mark, width: mark.width + 20 })),
+    },
   },
   {
-    name: "a bar takes a colour out of palette order",
+    name: "an ordinary bar is drawn in the failure colour",
     caseId: MIXED,
     area: "cost_per_category",
     tamper: {
-      marks: (marks) => change(marks, at("cost_per_category", "bar", 0), (mark) => ({ ...mark, color: "#B42318" })),
+      marks: (marks) =>
+        change(marks, at("cost_per_category", "bar", 0), (mark) => ({ ...mark, color: theme.color.danger })),
     },
+  },
+  {
+    name: "the failure bar is not drawn in the failure colour",
+    caseId: MIXED,
+    area: "expenditure_on_failures",
+    tamper: {
+      marks: (marks) =>
+        change(marks, at("expenditure_on_failures", "bar", 1), (mark) => ({ ...mark, color: theme.color.accent })),
+    },
+  },
+  {
+    name: "a failure tile is not marked in the failure colour",
+    caseId: MIXED,
+    area: "expenditure_on_failures",
+    tamper: {
+      marks: (marks) =>
+        change(marks, at("expenditure_on_failures", "tile_accent", 0), (mark) => ({
+          ...mark,
+          color: theme.color.accent,
+        })),
+    },
+  },
+  {
+    name: "a bar has no track behind it",
+    caseId: MIXED,
+    area: "breakdown_by_team",
+    tamper: { marks: (marks) => drop(marks, at("breakdown_by_team", "bar_track", 0)) },
+  },
+  {
+    name: "a chart has no caption",
+    caseId: MIXED,
+    area: "tool_calls",
+    tamper: { marks: (marks) => drop(marks, at("tool_calls", "bar_caption")) },
   },
   {
     name: "an amount above zero has no bar",
@@ -162,8 +215,64 @@ const breakages: Breakage[] = [
     caseId: MIXED,
     area: "tool_calls",
     tamper: {
+      marks: (marks) => change(marks, at("tool_calls", "table_head", undefined, 2), retext("SPEND")),
+    },
+  },
+  {
+    name: "a table has no total row",
+    caseId: MIXED,
+    area: "cost_per_category",
+    tamper: { marks: (marks) => drop(marks, at("cost_per_category", "table_total")) },
+  },
+  {
+    name: "a total does not add up",
+    caseId: MIXED,
+    area: "breakdown_by_team",
+    tamper: { marks: (marks) => change(marks, at("breakdown_by_team", "table_total", undefined, 2), retext("$1.00")) },
+  },
+  {
+    name: "a number column is left-aligned",
+    caseId: MIXED,
+    area: "breakdown_by_team",
+    tamper: {
       marks: (marks) =>
-        change(marks, at("tool_calls", "table_head", undefined, 2), (mark) => ({ ...mark, value: "Spend" })),
+        change(marks, at("breakdown_by_team", "table_cell", 0, 2), (mark) =>
+          mark.kind === "text" ? { ...mark, align: "left" } : mark,
+        ),
+    },
+  },
+  {
+    name: "a figure is cut short",
+    caseId: MIXED,
+    area: "cover",
+    tamper: { marks: (marks) => change(marks, at("cover", "tile_value", 0), retext("$1...")) },
+  },
+  {
+    name: "the cover writes the wrong day",
+    caseId: MIXED,
+    area: "cover",
+    tamper: {
+      marks: (marks) =>
+        change(
+          marks,
+          (mark) => mark.kind === "text" && mark.role === "cover_text" && mark.value.startsWith("Sunday"),
+          retext("Monday, 30 November 2026"),
+        ),
+    },
+  },
+  {
+    name: "the contents list points at the wrong page",
+    caseId: MIXED,
+    area: "cover",
+    tamper: { marks: (marks) => change(marks, at("cover", "contents_page", 3), retext("9")) },
+  },
+  {
+    name: "the contents list misses a section",
+    caseId: MIXED,
+    area: "cover",
+    tamper: {
+      marks: (marks) =>
+        drop(marks, (mark) => mark.section === "cover" && mark.role.startsWith("contents_") && mark.row === 7),
     },
   },
   {
@@ -171,7 +280,7 @@ const breakages: Breakage[] = [
     caseId: MIXED,
     area: "model_spend",
     tamper: {
-      marks: (marks) => change(marks, at("model_spend", "tile_value", 0), (mark) => ({ ...mark, value: "$9.9999" })),
+      marks: (marks) => change(marks, at("model_spend", "tile_value", 0), retext("$9.9999")),
     },
   },
   {
@@ -200,12 +309,12 @@ const breakages: Breakage[] = [
           kind: "rect",
           role: "bar",
           section: "cost_per_bugfix",
-          page: 0,
-          x: 168,
-          y: 400,
+          page: 1,
+          x: 188,
+          y: 700,
           width: 50,
-          height: 8,
-          color: "#0F6E56",
+          height: 7,
+          color: theme.color.accent,
           row: 0,
         },
       ],
@@ -217,10 +326,11 @@ const breakages: Breakage[] = [
     area: "geometry",
     tamper: {
       marks: (marks) =>
-        change(marks, at("expenditure_on_failures", "table_cell", 0, 0), (mark) => ({
-          ...mark,
-          value: "turn_0004-with-a-suffix-that-is-far-too-long-for-the-column",
-        })),
+        change(
+          marks,
+          at("expenditure_on_failures", "table_cell", 0, 0),
+          retext("turn_0004-with-a-suffix-that-is-far-too-long-for-the-column"),
+        ),
     },
   },
   {
@@ -229,6 +339,14 @@ const breakages: Breakage[] = [
     area: "geometry",
     tamper: {
       marks: (marks) => change(marks, at("cost_per_category", "table_cell", 0, 0), (mark) => ({ ...mark, y: 810 })),
+    },
+  },
+  {
+    name: "a section runs into the page header",
+    caseId: MIXED,
+    area: "geometry",
+    tamper: {
+      marks: (marks) => change(marks, at("cost_per_category", "section_title"), (mark) => ({ ...mark, y: 40 })),
     },
   },
   {
@@ -248,12 +366,12 @@ const breakages: Breakage[] = [
     area: "pagination",
     tamper: {
       marks: (marks) => {
-        const first = marks.find(at("breakdown_by_team", "table_head_band"));
+        const first = marks.find(at("breakdown_by_team", "table_head_rule"));
         return drop(
           marks,
           (mark) =>
             mark.section === "breakdown_by_team" &&
-            (mark.role === "table_head_band" || mark.role === "table_head") &&
+            (mark.role === "table_head_rule" || mark.role === "table_head") &&
             mark.page !== first?.page,
         );
       },
@@ -264,11 +382,40 @@ const breakages: Breakage[] = [
     caseId: MIXED,
     area: "pagination",
     tamper: {
+      marks: (marks) => change(marks, (mark) => mark.role === "footer_page" && mark.page === 0, retext("Page 1 of 9")),
+    },
+  },
+  {
+    name: "a page has no header",
+    caseId: MIXED,
+    area: "pagination",
+    tamper: { marks: (marks) => drop(marks, (mark) => mark.role === "page_title" && mark.page === 1) },
+  },
+  {
+    name: "a page has no logo",
+    caseId: MIXED,
+    area: "pagination",
+    tamper: { pdf: (pages) => pages.map((page, index) => (index === 1 ? { ...page, outlines: 0 } : page)) },
+  },
+  {
+    name: "a footer does not name the data source",
+    caseId: MIXED,
+    area: "pagination",
+    tamper: {
       marks: (marks) =>
-        change(
+        change(marks, (mark) => mark.role === "footer_source" && mark.page === 2, retext("cursor  |  2026-11-29 UTC")),
+    },
+  },
+  {
+    name: "a short chart is split across two pages",
+    caseId: MIXED,
+    area: "pagination",
+    tamper: {
+      marks: (marks) =>
+        changeAll(
           marks,
-          (mark) => mark.role === "page_footer" && mark.page === 0,
-          (mark) => ({ ...mark, value: "Page 1 of 9" }),
+          (mark) => mark.section === "cost_per_category" && mark.role.startsWith("bar") && (mark.row ?? 0) >= 1,
+          (mark) => ({ ...mark, page: mark.page + 1 }),
         ),
     },
   },
@@ -310,10 +457,7 @@ const breakages: Breakage[] = [
     area: "artifact",
     tamper: {
       marks: (marks) =>
-        change(marks, at("cost_per_category", "section_definition"), (mark) => ({
-          ...mark,
-          value: "Session cost summed by category.",
-        })),
+        change(marks, at("cost_per_category", "section_definition"), retext("Session cost summed by category.")),
     },
   },
 ];
