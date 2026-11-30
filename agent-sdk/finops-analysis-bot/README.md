@@ -75,6 +75,8 @@ Allowed values:
 
 `category = feature` requires `feature_key`. `category = bugfix` requires `bugfix_key`.
 
+Costs, token counts, and turn counts must not be negative, and a turn id or session id may appear only once in a day. A row that breaks a rule stops the report with an error that names the row. Nothing is charted from a day with a bad row.
+
 Sample rows are logical JSON in [`sample-data/day.json`](sample-data/day.json). [`sample-data/seed.sql`](sample-data/seed.sql) is generated from that file plus the schema. Load the seed into a scratch database only. The agent never runs it.
 
 ## Remap the schema
@@ -125,6 +127,39 @@ The queries are a single `SELECT` with `$1` business id, `$2` window start, and 
 
 The schedule handler calls these four tools in order. It does not start a model turn.
 
+## Evals
+
+`evals/report-design/` checks that every table, chart, and tile is right for each metric, across days of good, missing, distorted, and invalid data. The PDF is rendered in code, so these cases send no model turn and need no Cursor credential.
+
+```bash
+npm run eval:design                              # every case
+npx agent-sdk eval --dir . --tag missing         # one group
+npx agent-sdk eval --dir . report-design/distorted-outlier
+```
+
+| Group | What must hold |
+| --- | --- |
+| `correct` | Ordinary days. Every figure, row, and bar matches the raw rows. |
+| `missing` | No turns, no sessions, no failures, or no optional fields. An empty table says "No rows.", draws no bars, and no average divides by zero. |
+| `distorted` | Valid but extreme rows: one huge outlier, all-zero costs, ties, 90-character names, names Helvetica cannot draw, tables that cross pages, sub-cent costs, nine-figure costs. The layout holds and the figures stay right. |
+| `malformed` | Invalid rows: a feature with no key, an unknown outcome, a cost of `12,50`, a negative cost, a duplicate turn. The report refuses to render. The error names the rule and, when the row has an id, the row. |
+
+Each case that renders is graded in 14 parts, so a failure names the metric it belongs to:
+
+- One part per report section. The table has the agreed columns. Its rows, order, counts, costs, and shares match figures worked out from the raw rows by `oracle.ts`, which shares no code with `bot/lib`. Each bar is in proportion to its amount, a zero amount has no bar, a non-zero amount has a visible one, and colours follow the palette in row order.
+- `structure`: the eight sections appear once each, in order, and each page header carries the turn and session totals.
+- `geometry`: nothing sits outside the margins or below the page's bottom limit, no text is wider than its box, and nothing overlaps.
+- `pagination`: every page has its header and "Page n of N", a table that crosses a page repeats its header row, and no heading is left alone at the foot of a page.
+- `artifact`: two renders give the same bytes, and the rectangles and text read back out of the PDF match what the renderer recorded.
+- `highlights`: the Slack text carries the same figures as the PDF.
+- `scenario`: the case's own proof, such as which sections are empty or that a one-cent row kept a 1pt bar.
+
+`npm test` runs the same cases. It also breaks a correct report on purpose, with faults such as a bar out of proportion, a renamed column, or a ticket that never failed, and fails if the part that owns the fault does not notice.
+
+To add a case, append to `renderCases` or `rejectCases` in `evals/report-design/cases.ts`. A render case lists its raw rows and the sections that must be empty. The expected figures are computed from the rows, so there is nothing else to fill in.
+
+`evals/smoke.eval.ts` is the one eval that runs a model turn. It needs a Cursor credential.
+
 ## Deploy
 
 The project has to be pushed before a deploy. From your own terminal, after `npm run check`:
@@ -168,5 +203,7 @@ scripts/query-turns.ts               read-only turn SQL
 scripts/query-sessions.ts            read-only session SQL
 sample-data/                         one day of rows and a scratch seed
 templates/slack-highlights.txt       the Slack template
+evals/report-design/                 table and chart checks, no model turn
+evals/smoke.eval.ts                  tool order on a model turn
 examples/                            committed sample PDF and PNG
 ```

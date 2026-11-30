@@ -88,6 +88,10 @@ type State = {
   marks: LayoutMark[];
 };
 
+const ELLIPSIS = "...";
+/** Helvetica is a standard PDF font. It draws printable ASCII and Latin-1 only. */
+const UNDRAWABLE = /[^\x20-\x7E\xA0-\xFF]/gu;
+
 const LEFT = theme.page.margin;
 const WIDTH = theme.page.width - theme.page.margin * 2;
 
@@ -134,18 +138,24 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
   });
 }
 
+/**
+ * Draws one line of text. A string wider than its box is cut and ends in
+ * "..." so it cannot run into the next column. A character Helvetica cannot
+ * draw becomes "?".
+ */
 function paint(state: State, value: string, x: number, y: number, options: Paint): void {
   const saved = state.doc.y;
   const align = options.align ?? "left";
   state.doc.font(options.font).fontSize(options.size).fillColor(options.color);
-  state.doc.text(value, x, y, {
+  const shown = fit(state.doc, value.replace(UNDRAWABLE, "?"), options.width);
+  state.doc.text(shown, x, y, {
     width: options.width,
     height: options.size + 4,
     align,
     lineBreak: false,
   });
   state.doc.y = saved;
-  state.lines.push(value);
+  state.lines.push(shown);
   state.marks.push({
     kind: "text",
     role: options.role,
@@ -158,11 +168,29 @@ function paint(state: State, value: string, x: number, y: number, options: Paint
     color: options.color,
     row: options.row,
     column: options.column,
-    value,
+    value: shown,
     font: options.font,
     size: options.size,
     align,
   });
+}
+
+/** The longest prefix of `value` that fits `width` with "..." after it. */
+function fit(doc: PDFKit.PDFDocument, value: string, width: number): string {
+  if (doc.widthOfString(value) <= width) {
+    return value;
+  }
+  let keep = 0;
+  let over = value.length;
+  while (over - keep > 1) {
+    const middle = Math.floor((keep + over) / 2);
+    if (doc.widthOfString(`${value.slice(0, middle)}${ELLIPSIS}`) <= width) {
+      keep = middle;
+    } else {
+      over = middle;
+    }
+  }
+  return `${value.slice(0, keep)}${ELLIPSIS}`;
 }
 
 function fill(
@@ -322,7 +350,7 @@ function bars(state: State, rows: readonly MoneyRow[]): void {
     ensure(state, 14);
     const color = theme.color.bars[index % theme.color.bars.length] ?? theme.color.header;
     const barWidth = row.cents <= 0 ? 0 : Math.max(1, Math.round((row.cents / max) * 200));
-    paint(state, clip(row.key, 22), LEFT, state.y, {
+    paint(state, row.key, LEFT, state.y, {
       size: 8,
       font: theme.font.regular,
       color: theme.color.ink,
@@ -351,7 +379,7 @@ function moneyTable(state: State, rows: readonly MoneyRow[], keyLabel: string): 
   table(
     state,
     [keyLabel, "Count", "Cost", "Share"],
-    rows.map((row) => [clip(row.key, 32), formatCount(row.count), formatUsd(row.cents), formatShare(row.cents, total)]),
+    rows.map((row) => [row.key, formatCount(row.count), formatUsd(row.cents), formatShare(row.cents, total)]),
     [280, 70, 80, 85],
   );
   bars(state, rows);
@@ -446,7 +474,7 @@ function drawModel(state: State, report: DailyReport): void {
     state,
     ["Model", "Turns", "Input", "Output", "Cost", "Share"],
     report.byModel.map((row) => [
-      clip(row.key, 18),
+      row.key,
       formatCount(row.count),
       formatCount(row.inputTokens),
       formatCount(row.outputTokens),
@@ -479,7 +507,7 @@ function drawFailures(state: State, report: DailyReport): void {
   table(
     state,
     ["Turn", "Model", "Team", "Ticket", "Cost"],
-    report.failureTurns.map((row) => [row.id, clip(row.model, 18), clip(row.team, 14), row.ticketId, formatUsd(row.cents)]),
+    report.failureTurns.map((row) => [row.id, row.model, row.team, row.ticketId, formatUsd(row.cents)]),
     [110, 130, 90, 95, 90],
   );
   bars(state, [
@@ -547,11 +575,4 @@ function stampFooters(state: State): void {
       { ...footer, x: LEFT + 140, width: 375, value: FOOTER_NOTE, align: "right" },
     );
   }
-}
-
-function clip(value: string, max: number): string {
-  if (value.length <= max) {
-    return value;
-  }
-  return `${value.slice(0, Math.max(0, max - 3))}...`;
 }
