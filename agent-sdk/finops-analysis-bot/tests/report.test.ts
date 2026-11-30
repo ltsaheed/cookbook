@@ -20,7 +20,6 @@ const sampleEnv: NodeJS.ProcessEnv = {
   FINOPS_ANALYSIS_BOT_BUSINESS_ID: "cursor",
   FINOPS_ANALYSIS_BOT_DELIVERY: "file",
   FINOPS_ANALYSIS_BOT_TIMEZONE: "UTC",
-  FINOPS_ANALYSIS_BOT_CRON: "0 20 * * *",
 };
 
 const HIGHLIGHTS = [
