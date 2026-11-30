@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Scheduled FinOps report. Renders a deterministic daily PDF from Cursor OTEL in Supabase and posts it to Slack.",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "check": "tsc --noEmit",

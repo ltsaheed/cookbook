@@ -8,12 +8,18 @@ export type FinopsConfig = {
   delivery: Delivery;
   slackBotToken?: string;
   slackChannel?: string;
-  cron: string;
   timezone: "UTC";
 };
 
 export const ENV_PREFIX = "FINOPS_ANALYSIS_BOT_";
-const DEFAULT_CRON = "0 20 * * *";
+
+/**
+ * The daily schedule, in UTC. This constant is the only place it is set.
+ * Cursor hosting registers schedules at deploy, before any environment value
+ * reaches the agent, so there is no environment override. Edit it and redeploy.
+ */
+export const REPORT_CRON_UTC = "0 20 * * *";
+
 const DEFAULT_BUSINESS_ID = "cursor";
 const CHANNEL_ID = /^[CGD][A-Z0-9]+$/;
 
@@ -50,10 +56,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): FinopsConfig {
   if (timezone !== "UTC" && timezone !== "GMT" && timezone !== "Etc/UTC") {
     throw new Error(`${required("TIMEZONE")} must be UTC. Agent SDK cron runs in UTC.`);
   }
-  const cron = (env[required("CRON")] ?? DEFAULT_CRON).trim();
-  if (cron.split(/\s+/).length !== 5) {
-    throw new Error(`${required("CRON")} must be a 5-field UTC cron expression.`);
-  }
   const databaseUrl = env[required("SUPABASE_DB_URL")] || undefined;
   const source = readSource(env[required("DATA_SOURCE")], databaseUrl);
   const slackBotToken = env[required("SLACK_BOT_TOKEN")] || undefined;
@@ -79,7 +81,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): FinopsConfig {
     delivery,
     slackBotToken,
     slackChannel,
-    cron,
     timezone: "UTC",
   };
 }

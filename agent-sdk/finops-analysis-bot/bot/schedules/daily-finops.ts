@@ -1,17 +1,18 @@
 import { defineSchedule } from "@grok/agent-sdk/schedules";
 
-import { loadConfig } from "../lib/config.js";
+import { REPORT_CRON_UTC } from "../lib/config.js";
 import { previousUtcReportDate } from "../lib/dates.js";
 
-const config = loadConfig();
 const steps = ["load_turn_runs", "load_session_runs", "build_daily_report", "post_daily_report"] as const;
 
 /**
- * 20:00 UTC by default. This handler calls the tools itself.
- * It does not start a model turn, so the PDF and Slack text stay fixed.
+ * Nothing here reads the environment at module load, because Cursor hosting
+ * loads this file before secrets arrive. The tools read their config when called.
+ * This handler calls the tools itself. It does not start a model turn, so the
+ * PDF and Slack text stay fixed.
  */
 export default defineSchedule({
-  cron: config.cron,
+  cron: REPORT_CRON_UTC,
   async run({ callTool }) {
     const reportDate = previousUtcReportDate(new Date());
     for (const name of steps) {

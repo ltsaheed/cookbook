@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import agent from "../bot/agent.js";
-import { ENV_PREFIX, loadConfig } from "../bot/lib/config.js";
+import { ENV_PREFIX, loadConfig, REPORT_CRON_UTC } from "../bot/lib/config.js";
 import { highlightKeys } from "../bot/lib/highlights.js";
 import { projectRoot } from "../bot/lib/paths.js";
 import { sections } from "../bot/lib/theme.js";
@@ -109,18 +109,31 @@ test("README configuration table matches bot/lib/config.ts and .env.example", ()
   }
   const defaults = loadConfig({});
   const defaultOf = (name: string): string => rows.find((row) => row[0] === `${ENV_PREFIX}${name}`)?.[1] ?? "";
-  assert.equal(defaultOf("CRON"), defaults.cron);
   assert.equal(defaultOf("BUSINESS_ID"), defaults.businessId);
   assert.equal(defaultOf("TIMEZONE"), defaults.timezone);
 });
 
-test("README names the model, egress hosts, and secrets from bot/agent.ts", () => {
+test("README names the model, HTTPS egress hosts, and secrets from bot/agent.ts", () => {
   const model = typeof agent.model === "string" ? agent.model : agent.model?.id;
-  const named = [model ?? "", ...(agent.hosting?.egressDomains ?? []), ...(agent.hosting?.secretNames ?? [])];
+  // A host:port entry is the reader's own database host, so the README does not name it.
+  const httpsHosts = (agent.hosting?.egressDomains ?? []).filter((host) => !/:\d+$/.test(host));
+  const named = [model ?? "", ...httpsHosts, ...(agent.hosting?.secretNames ?? [])];
   assert.ok(named.length > 1);
   for (const value of named) {
     assert.ok(readme.includes(`\`${value}\``), `README.md does not mention \`${value}\` from bot/agent.ts`);
   }
+});
+
+test("README states the cron from REPORT_CRON_UTC and no other", () => {
+  for (const title of ["At a glance", "Schedule"]) {
+    assert.ok(
+      section(title).includes(`\`${REPORT_CRON_UTC}\``),
+      `README.md "${title}" does not state the cron \`${REPORT_CRON_UTC}\``,
+    );
+  }
+  assert.ok(section("Schedule").includes("`REPORT_CRON_UTC`"), 'README.md "Schedule" does not name REPORT_CRON_UTC');
+  const stated = unique(readme.match(/\d{1,2} \d{1,2} \* \* \*/g) ?? []);
+  assert.deepEqual(stated, [REPORT_CRON_UTC]);
 });
 
 test("README tools table matches bot/tools", () => {
