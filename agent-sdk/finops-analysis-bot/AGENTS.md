@@ -12,6 +12,7 @@ agent-sdk info --dir . --json
 agent-sdk run --dir . --message "..."
 agent-sdk eval --dir .
 npm run check
+npm test
 ```
 
 Run the CLI under Node, never Bun.
@@ -23,6 +24,23 @@ Run the CLI under Node, never Bun.
 - `bot/lib/` is shared code. Never discovered.
 - `evals/` is filesystem evals (`evals/evals.config.ts` required).
   Not `bot/evals/`. That path is ignored.
+
+## README
+
+`README.md` is the full reference for this agent. Keep it current in the
+same change as the code. Do not leave it for a follow-up.
+
+- Update it when you add, remove, or rename a tool, an env variable, a
+  report section, a schema column, a Slack placeholder, a file, an npm
+  script, or a dependency, and when you change a spend rule, the
+  schedule, the model, the egress hosts, or the deploy steps.
+- `npm test` runs `tests/readme.test.ts`. It compares the README's tables,
+  template, layout, and links with the code and fails on a mismatch. Fix
+  the README, not the test. Change the test only when the README's
+  structure changes.
+- The test cannot check prose. Reread "How a run works", "Spend rules",
+  and "Change the report" after a behaviour change, and rerun any command
+  whose output the README quotes.
 
 ## Do not
 

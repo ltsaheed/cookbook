@@ -2,92 +2,335 @@
 
 A scheduled Agent SDK agent. Every day at 20:00 UTC it reads one complete UTC day of Cursor agent turn runs and session runs, renders a PDF, and posts that PDF to Slack with a fixed highlights message.
 
-The PDF, the charts, the tables, and the Slack text are rendered in code from one computed report object. The same rows always produce the same PDF bytes and the same message. The model does not choose numbers, colours, section order, or wording. A later page view can render that same object. This template does not build the page.
+The PDF, the charts, the tables, and the Slack text are rendered in code from one computed report object. The same rows always produce the same PDF bytes and the same message. The model does not choose numbers, colours, section order, or wording.
 
-## Getting started
+![First page of the sample report](examples/finops-sample-report-page1.png)
 
-Use Node.js 22.13 or newer.
+The full sample is [`examples/finops-sample-report.pdf`](examples/finops-sample-report.pdf) (two pages). It is built from [`sample-data/day.json`](sample-data/day.json) and needs no Supabase URL and no Slack token.
+
+## Contents
+
+- [At a glance](#at-a-glance)
+- [How a run works](#how-a-run-works)
+- [Quick start](#quick-start)
+- [Run it locally](#run-it-locally)
+- [Report sections](#report-sections)
+- [Spend rules](#spend-rules)
+- [Slack message](#slack-message)
+- [Assumed schema](#assumed-schema)
+- [Remap the schema](#remap-the-schema)
+- [Configuration](#configuration)
+- [Tools](#tools)
+- [Schedule](#schedule)
+- [Model and instructions](#model-and-instructions)
+- [Safety](#safety)
+- [Deploy](#deploy)
+- [Tests and evals](#tests-and-evals)
+- [Change the report](#change-the-report)
+- [Troubleshooting](#troubleshooting)
+- [Layout](#layout)
+- [Dependencies](#dependencies)
+- [Keeping this README current](#keeping-this-readme-current)
+
+## At a glance
+
+| | |
+| --- | --- |
+| Trigger | One schedule, `bot/schedules/daily-finops.ts`, cron `0 20 * * *` in UTC |
+| Report day | The previous complete UTC day. A fire at 2026-11-30 20:00 UTC reports 2026-11-29 |
+| Input | Turn runs and session runs for one business id, from Supabase Postgres or the sample file |
+| Output | A PDF and a nine-line Slack message, both stored in agent files and posted to one Slack channel |
+| Model use | None on the schedule. The handler calls the four tools itself |
+| Database access | Two parameterized `SELECT` statements inside `begin read only` |
+| Slack | Outbound only. There is no mention or DM channel |
+| State | The posted PDF hash per business and day, so the same report is not posted twice |
+| Not built | A page view, inbound Slack, and alerts. A page view would render the same report object |
+
+## How a run works
+
+```mermaid
+flowchart TD
+  S["Schedule<br/>0 20 * * * UTC"] -->|"reportDate = previous UTC day"| T["load_turn_runs<br/>load_session_runs<br/>build_daily_report<br/>post_daily_report"]
+  T --> Q["scripts/query-turns.ts<br/>scripts/query-sessions.ts"]
+  Q -->|"source sample"| J["sample-data/day.json"]
+  Q -->|"source supabase, read only"| DB[("Postgres")]
+  Q --> R["bot/lib/rows.ts<br/>strict row parsing, costs to integer cents"]
+  R --> M["bot/lib/metrics.ts<br/>one DailyReport object"]
+  M --> P["bot/lib/pdf.ts<br/>PDF"]
+  M --> H["bot/lib/highlights.ts<br/>Slack text"]
+  P --> F["Agent files<br/>businessId/reportDate.pdf"]
+  H --> F
+  F -->|"delivery slack"| SL["Slack channel"]
+```
+
+1. The schedule fires and computes `reportDate` as the previous UTC day.
+2. It calls `load_turn_runs`, then `load_session_runs`. Each runs its query script as a child process and returns a row count, a total, and a hash of the rows. Rows never pass through the model.
+3. It calls `build_daily_report`. This queries both tables again, computes one `DailyReport`, renders the PDF and the highlights from it, and stores both in agent files.
+4. It calls `post_daily_report`. This recomputes the same artifacts from a fresh query, stores them, and uploads the PDF to Slack with the highlights as the message. If that day's PDF hash was already posted, it returns `deduped` and does not call Slack.
+5. If any tool returns an error, the handler throws and the run fails. Nothing is posted.
+
+Every tool queries the database itself. No tool takes a number, a row, or a layout from an earlier step, so the only input is `reportDate`.
+
+## Quick start
+
+Use Node.js 22.13 or newer. Run the CLI under Node, never Bun.
 
 ```bash
 cd agent-sdk/finops-analysis-bot
 npm install
 ```
 
-Run the sample day with no Supabase URL and no Slack token:
+Check the project:
+
+```bash
+npm run check
+npm test
+npm run validate
+```
+
+`npm run check` is the typecheck (`tsc --noEmit`). `npm run validate` runs `agent-sdk validate --dir .`. `npm test` runs the unit tests with the sample day.
+
+Build the sample report:
 
 ```bash
 npm run report:sample
 ```
 
-That writes:
+That writes these files and prints their paths:
 
 - `examples/finops-sample-report.pdf`
-- `examples/finops-sample-report-page1.png`
 - `examples/finops-highlights.txt`
+- `examples/finops-sample-report-page1.png`
 
-The command builds the report twice and exits non-zero if the PDF, the highlights, or the first-page PNG differ. The PNG step needs `pdftoppm` (Poppler).
+The command builds the report twice and exits non-zero if the PDF, the highlights, or the first-page PNG differ. The PNG step needs `pdftoppm` from Poppler. Without Poppler, build the PDF and the highlights only:
 
 ```bash
-npm test
-npm run check
+node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples
 ```
 
-## What the report covers
+Model turns (`agent-sdk run`, `chat`, and `eval`) need a Cursor API key in `CURSOR_API_KEY`. `validate`, `info`, `tool call`, the dev schedule dispatch, and every `npm` script above do not.
 
-The section order is fixed in `bot/lib/theme.ts`:
+## Run it locally
 
-1. Breakdown of model spend: average cost per turn, highest spending turn, average cost per session, highest spending session
-2. Cost per category
-3. Cost per feature
-4. Cost per bugfix
-5. Breakdown by team
-6. Expenditure on failures
-7. Tool calls spending breakdown
-8. Ticket in-progress to failure cost
+All of these use the sample day unless you set the Supabase and Slack variables in [Configuration](#configuration).
 
-Turn cost is the spend total. Session cost is reported from session rows and is not added to turn cost. Tool-call cost is not added to turn cost.
+### Call one tool
 
-A ticket is in-progress to failure when that UTC day has both a turn with `ticket_status = in_progress` and a turn with `outcome = failure` or `ticket_status = failed`. The cost is every turn on that ticket that day.
+```bash
+npx agent-sdk tool call load_turn_runs --dir . --input '{"reportDate":"2026-11-29"}'
+npx agent-sdk tool call post_daily_report --dir . --state-root /tmp/finops-state --input '{"reportDate":"2026-11-29"}'
+```
 
-The schedule reports the previous complete UTC day. A fire at 2026-11-30 20:00 UTC reports 2026-11-29.
+For the sample day, `load_turn_runs` returns 9 rows and `$22.15`, and `post_daily_report` returns `"delivered": "file"`.
+
+`tool call` starts a one-off local host. Without `--state-root` its files go to a temporary folder. With it, the PDF is at `<state-root>/finops-analysis-bot/files/deployment/finops/<businessId>/<reportDate>.pdf`, next to `<reportDate>.highlights.txt`.
+
+### Fire the schedule by hand
+
+`npm run dev` serves the agent on port 3000 with the cron runner off. Dispatch the schedule from a second terminal:
+
+```bash
+npm run dev
+curl -X POST http://127.0.0.1:3000/finops-analysis-bot/v1/dev/schedules/daily-finops
+```
+
+The response is `{"scheduleId":"daily-finops","sessionIds":[]}`, and the server log shows the four tools in order. The dispatch always reports the previous UTC day, so it finds sample rows only when run on 2026-11-30 UTC. On other days it produces the empty-day report. The dev server keeps its state in `.agent-serve/`, which is ignored by git.
+
+### Ask the model to run it
+
+```bash
+npx agent-sdk run --dir . --message "Run the daily FinOps report for 2026-11-29."
+```
+
+This starts one model turn. The instructions tell the model to call the four tools in order with that date and reply with the `highlights` string only. If no date is named, it says the schedule uses the previous complete UTC day and stops.
+
+### Run against a real database
+
+```bash
+cp .env.example .env.local
+```
+
+Fill in the read-only URL, the business id, and the Slack values in `.env.local`. `agent-sdk dev` and `agent-sdk serve` read `.env.local` on start. `tool call` and the scripts do not, so pass the file to Node:
+
+```bash
+node --env-file=.env.local node_modules/.bin/agent-sdk tool call load_turn_runs --dir . --input '{"reportDate":"2026-11-29"}'
+node --env-file=.env.local --import tsx scripts/run-report.ts --date 2026-11-29 --out /tmp/finops-out
+```
+
+Leave `FINOPS_ANALYSIS_BOT_DELIVERY=file` until the PDF looks right. With `slack`, a `post_daily_report` call posts to the channel.
+
+## Report sections
+
+The order, ids, and titles are fixed in [`bot/lib/theme.ts`](bot/lib/theme.ts). The PDF is A4 in Helvetica. Every page has a header with the report date, business id, data source, the UTC window, turn spend, and session spend, and a footer with the page number.
+
+| # | Title | Id | Contents |
+| --- | --- | --- | --- |
+| 1 | Breakdown of model spend | `model_spend` | Four tiles: average cost per turn, highest spending turn, average cost per session, highest spending session. Then a table and bars per model with turns, input tokens, output tokens, cost, and share |
+| 2 | Cost per category | `cost_per_category` | Turn cost by category, with count, cost, share, and bars |
+| 3 | Cost per feature | `cost_per_feature` | Turn cost for category `feature`, by feature key |
+| 4 | Cost per bugfix | `cost_per_bugfix` | Turn cost for category `bugfix`, by bugfix key |
+| 5 | Breakdown by team | `breakdown_by_team` | Turn cost by team |
+| 6 | Expenditure on failures | `expenditure_on_failures` | Turn failure spend, its share of turn spend, and the turn count. Session failure spend beside it. A table of each failed turn, and a success against failure bar |
+| 7 | Tool calls spending breakdown | `tool_calls` | Recorded tool-call cost by tool name |
+| 8 | Ticket in-progress to failure cost | `ticket_in_progress_to_failure` | Ticket count and total, then each ticket with its turn count and cost |
+
+A table with no rows prints `No rows.` A day with no data still renders all eight sections.
+
+## Spend rules
+
+These are applied in [`bot/lib/metrics.ts`](bot/lib/metrics.ts) and [`bot/lib/money.ts`](bot/lib/money.ts).
+
+- **Turn cost is the spend total.** Session cost comes from session rows and is shown beside turn cost. It is never added to it.
+- **Tool-call cost is not added to turn cost.** It is reported in its own section.
+- **A failed turn** has `outcome = failure`. **A failed session** has `outcome = failure` on the session row.
+- **A ticket is in-progress to failure** when that UTC day has both a turn with `ticket_status = in_progress` and a turn with `outcome = failure` or `ticket_status = failed`. The cost is every turn on that ticket that day.
+- **Feature and bugfix spend** count only turns whose category is `feature` or `bugfix`.
+- **Money is integer cents.** Each cost is read as a decimal string and rounded half up to cents before any sum, so `1.005` is 101 cents. No floating point is used.
+- **Averages** have four decimals, rounded half up. **Shares** have one decimal, rounded half up. With zero rows they print `$0.0000` and `0.0%`.
+- **The share in a table** is the share of that table's total, not of turn spend. The failure share is the share of turn spend.
+- **Order** is spend descending, then key ascending. The highest turn and session break ties by id ascending.
+
+The sample day shows the ticket rule. T-200 and T-400 each have an in-progress turn and a failed turn, so they count ($9.50 and $6.00). T-300 has only in-progress turns, so it does not.
+
+The PDF has no compression and fixed metadata. Its creation date is 20:00 UTC on the report date, not the time of the run. That is why a second render of the same rows has the same hash.
+
+## Slack message
+
+The message is [`templates/slack-highlights.txt`](templates/slack-highlights.txt) with each placeholder replaced by a computed value:
+
+```text
+FinOps daily · {report_date} UTC · {business_id}
+Turns {turn_count} · sessions {session_count}
+Turn spend {turn_spend} · avg turn {avg_turn_cost} · avg session {avg_session_cost}
+Highest turn {highest_turn_id} {highest_turn_cost} ({highest_turn_model})
+Highest session {highest_session_id} {highest_session_cost}
+Turn failures {failure_spend} ({failure_share} of turn spend)
+Top team {top_team} {top_team_cost}
+In-progress to failure {ticket_failure_spend} across {ticket_failure_count} tickets
+PDF attached.
+```
+
+For the sample day it is [`examples/finops-highlights.txt`](examples/finops-highlights.txt):
+
+```text
+FinOps daily · 2026-11-29 UTC · cursor
+Turns 9 · sessions 5
+Turn spend $22.15 · avg turn $2.4611 · avg session $4.4300
+Highest turn turn_0004 $6.50 (grok-4.7)
+Highest session ses_0002 $9.50
+Turn failures $10.50 (47.4% of turn spend)
+Top team agents $9.50
+In-progress to failure $15.50 across 2 tickets
+PDF attached.
+```
+
+| Placeholder | Value |
+| --- | --- |
+| `report_date` | The report date, `YYYY-MM-DD` |
+| `business_id` | The business id the rows were filtered by |
+| `turn_count` | Number of turn rows |
+| `session_count` | Number of session rows |
+| `turn_spend` | Sum of turn cost |
+| `avg_turn_cost` | Turn spend divided by turn count |
+| `avg_session_cost` | Session spend divided by session count |
+| `highest_turn_id` | Id of the most expensive turn, or `none` |
+| `highest_turn_cost` | Its cost |
+| `highest_turn_model` | Its model, or `none` |
+| `highest_session_id` | Id of the most expensive session, or `none` |
+| `highest_session_cost` | Its cost |
+| `failure_spend` | Sum of failed turn cost |
+| `failure_share` | Failed turn cost as a share of turn spend |
+| `top_team` | Team with the most turn spend, or `none` |
+| `top_team_cost` | Its turn spend |
+| `ticket_failure_spend` | Cost of in-progress to failure tickets |
+| `ticket_failure_count` | Number of those tickets |
+
+A placeholder that is not in this list fails the run. So does a brace left in the text after filling.
+
+The PDF is uploaded with Slack's external upload flow: `files.getUploadURLExternal`, a POST of the bytes, then `files.completeUploadExternal` with the channel id and the message. The file is named `cursor-finops-<reportDate>.pdf`.
 
 ## Assumed schema
 
-The real Supabase shape is unknown. Physical table and column names live only in [`schema/assumed-schema.ts`](schema/assumed-schema.ts).
+The real Supabase shape is unknown. Physical table and column names live only in [`schema/assumed-schema.ts`](schema/assumed-schema.ts). The query scripts read them from there.
 
-| Logical data | Assumed table | Grain |
+### `otel_turn_run`
+
+One row per agent turn.
+
+| Column | Assumed type | Meaning |
 | --- | --- | --- |
-| Agent turn runs | `otel_turn_run` | One row per turn |
-| Agent session runs | `otel_session_run` | One row per session |
+| `turn_id` | `text primary key` | Turn id |
+| `session_id` | `text not null` | Session the turn belongs to |
+| `business_id` | `text not null` | Business filter |
+| `started_at` | `timestamptz not null` | Decides which UTC day the turn is in |
+| `model` | `text not null` | Model name |
+| `input_tokens` | `integer not null` | Input tokens |
+| `output_tokens` | `integer not null` | Output tokens |
+| `cost_usd` | `numeric(14, 6) not null` | Turn cost in USD |
+| `team` | `text not null` | Owning team |
+| `category` | `text not null` | Kind of work |
+| `feature_key` | `text` | Set only when category is `feature` |
+| `bugfix_key` | `text` | Set only when category is `bugfix` |
+| `ticket_id` | `text` | Ticket, or null |
+| `ticket_status` | `text` | Ticket status at that turn, or null |
+| `outcome` | `text not null` | Turn result |
+| `tool_calls` | `jsonb not null` | Array of tool calls |
 
-Turn columns: `turn_id`, `session_id`, `business_id`, `started_at`, `model`, `input_tokens`, `output_tokens`, `cost_usd`, `team`, `category`, `feature_key`, `bugfix_key`, `ticket_id`, `ticket_status`, `outcome`, `tool_calls`.
+### `otel_session_run`
 
-Session columns: `session_id`, `business_id`, `started_at`, `model`, `cost_usd`, `team`, `outcome`, `turn_count`, `ticket_id`, `ticket_status`.
+One row per agent session.
 
-Allowed values:
+| Column | Assumed type | Meaning |
+| --- | --- | --- |
+| `session_id` | `text primary key` | Session id |
+| `business_id` | `text not null` | Business filter |
+| `started_at` | `timestamptz not null` | Decides which UTC day the session is in |
+| `model` | `text not null` | Model name |
+| `cost_usd` | `numeric(14, 6) not null` | Session cost in USD |
+| `team` | `text not null` | Owning team |
+| `outcome` | `text not null` | Session result |
+| `turn_count` | `integer not null` | Turns in the session |
+| `ticket_id` | `text` | Ticket, or null |
+| `ticket_status` | `text` | Ticket status, or null |
+
+### Allowed values
 
 - `category`: `feature`, `bugfix`, `investigation`, `other`
 - `outcome`: `success`, `failure`
 - `ticket_status`: `in_progress`, `failed`, `done`, `cancelled`, or null
-- `tool_calls`: JSON array of `{ "name", "cost_usd", "outcome" }`
+- `tool_calls`: a JSON array of `{ "name", "cost_usd", "outcome" }`, where the tool outcome is `success` or `failure`
 
-`started_at` is `timestamptz`. The report window is that UTC day, inclusive of 00:00:00Z and exclusive of the next midnight. Costs are `numeric`. The code parses them as decimal strings and sums integer cents.
+### Row rules
 
-`category = feature` requires `feature_key`. `category = bugfix` requires `bugfix_key`.
+[`bot/lib/rows.ts`](bot/lib/rows.ts) checks every row. A row that breaks a rule fails the run. It is not skipped, so a wrong total is never posted.
 
-Sample rows are logical JSON in [`sample-data/day.json`](sample-data/day.json). [`sample-data/seed.sql`](sample-data/seed.sql) is generated from that file plus the schema. Load the seed into a scratch database only. The agent never runs it.
+- Text columns marked `not null` must be non-empty. Token and turn counts must be integers.
+- `category = feature` requires `feature_key`, and `feature_key` is only valid for that category. The same holds for `bugfix` and `bugfix_key`.
+- `ticket_id` and `ticket_status` are both set or both null.
+- `tool_calls` is an array, or a string holding a JSON array.
+- The report window is the UTC day on `started_at`, from 00:00:00Z inclusive to the next midnight exclusive.
+
+### Sample data
+
+[`sample-data/day.json`](sample-data/day.json) holds one day, 2026-11-29, for business `cursor`: 9 turns and 5 sessions across three teams and three models. It uses the logical column names above.
+
+[`sample-data/seed.sql`](sample-data/seed.sql) is generated from that file plus the schema. It creates both tables and inserts the sample rows. Load it into a scratch database only. The agent never runs it.
 
 ## Remap the schema
 
-Edit `name` (and `ddl` if the type differs) in `schema/assumed-schema.ts`. The SQL in `scripts/query-turns.ts` and `scripts/query-sessions.ts` interpolates those identifiers. Logical aliases such as `cost_usd` stay as they are.
+Edit `name`, and `ddl` if the type differs, in `schema/assumed-schema.ts`. The SQL in `scripts/query-turns.ts` and `scripts/query-sessions.ts` interpolates those identifiers. Logical aliases such as `cost_usd` stay as they are.
 
 ```ts
 costUsd: { name: "spend_usd", ddl: "numeric(14, 6) not null" },
 ```
 
-That becomes `spend_usd::text as cost_usd` in the turn query. Do not paste the physical names into the scripts. If a source column cannot cast to the existing target (`::text`, `::int`, `::timestamptz`, `::jsonb`), change that cast in the script.
+That becomes `spend_usd::text as cost_usd` in the turn query. Do not paste physical names into the scripts.
 
-Regenerate the scratch seed after a rename:
+- A table or column name must match `^[a-z_][a-z0-9_]*$`. A schema-qualified or quoted mixed-case name is refused. Expose such a table through a view with plain names.
+- If a source column cannot cast to the existing target (`::text`, `::int`, `::timestamptz`, `::jsonb`), change that cast in the script.
+- If the source has different values, such as another word for `failure`, map them in a view. The value lists in `schema/assumed-schema.ts` are what the row parser accepts.
+
+Regenerate the scratch seed after a rename, then update the column tables in this README:
 
 ```bash
 npx tsx scripts/render-seed.ts
@@ -95,78 +338,256 @@ npx tsx scripts/render-seed.ts
 
 ## Configuration
 
-Copy `.env.example` to `.env.local`. Never commit real tokens.
+Every variable is read in [`bot/lib/config.ts`](bot/lib/config.ts). [`.env.example`](.env.example) lists them. Never commit real tokens.
 
-| Variable | Purpose |
-| --- | --- |
-| `FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL` | Read-only Postgres URL. Include `sslmode=require` for Supabase. |
-| `FINOPS_ANALYSIS_BOT_BUSINESS_ID` | Business filter. Sample data uses `cursor`. |
-| `FINOPS_ANALYSIS_BOT_DATA_SOURCE` | `sample` or `supabase`. Default is `sample` when the URL is unset. |
-| `FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN` | Bot token used only to upload the PDF. |
-| `FINOPS_ANALYSIS_BOT_SLACK_CHANNEL` | Channel ID, such as `C0123ABCDEF`. |
-| `FINOPS_ANALYSIS_BOT_DELIVERY` | `file` or `slack`. Default is `slack` when both Slack values are set. |
-| `FINOPS_ANALYSIS_BOT_CRON` | 5-field cron. Default `0 20 * * *`. |
-| `FINOPS_ANALYSIS_BOT_TIMEZONE` | Must be `UTC`, `GMT`, or `Etc/UTC`. |
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL` | unset | Read-only Postgres URL. Include `sslmode=require` for Supabase. Required when the source is `supabase` |
+| `FINOPS_ANALYSIS_BOT_BUSINESS_ID` | `cursor` | Business filter on both queries |
+| `FINOPS_ANALYSIS_BOT_DATA_SOURCE` | `supabase` when the URL is set, else `sample` | `sample` reads `sample-data/day.json`. `supabase` queries the database |
+| `FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN` | unset | Bot token, used only to upload the PDF |
+| `FINOPS_ANALYSIS_BOT_SLACK_CHANNEL` | unset | Channel id such as `C0123ABCDEF`. A `#name` is rejected |
+| `FINOPS_ANALYSIS_BOT_DELIVERY` | `slack` when the token and channel are both set, else `file` | `file` stores the PDF and stops. `slack` also posts it |
+| `FINOPS_ANALYSIS_BOT_CRON` | `0 20 * * *` | 5-field cron in UTC |
+| `FINOPS_ANALYSIS_BOT_TIMEZONE` | `UTC` | Must be `UTC`, `GMT`, or `Etc/UTC` |
 
 Agent SDK evaluates schedule cron in UTC. A non-UTC timezone is rejected so the report day cannot drift.
 
-Slack is outbound only. The schedule is the production trigger. There is no mention or DM channel.
+Changing the cron changes when the report is posted. It does not change which day is reported: that is always the UTC day before the fire.
+
+The Slack bot needs the `files:write` scope and must be a member of the channel.
 
 ## Tools
 
-| Tool | Effect |
-| --- | --- |
-| `load_turn_runs` | Runs `scripts/query-turns.ts`. Returns a count, a total, and a hash. |
-| `load_session_runs` | Runs `scripts/query-sessions.ts`. Same shape. |
-| `build_daily_report` | Runs both scripts again, renders the PDF, stores it. |
-| `post_daily_report` | Renders again from the query, posts the PDF and the template, or writes files when delivery is `file`. |
+Each tool takes `{ "reportDate": "YYYY-MM-DD" }` and nothing else. The date must be a real calendar day.
 
-The queries are a single `SELECT` with `$1` business id, `$2` window start, and `$3` window end. The database session uses `begin read only`. Eval sessions force the sample file and file delivery, so they do not call Supabase or Slack.
+| Tool | Effect | What it does | Returns |
+| --- | --- | --- | --- |
+| `load_turn_runs` | `read` | Runs `scripts/query-turns.ts` | `reportDate`, `businessId`, `source`, `rowCount`, `totalCostUsd`, `contentSha256` |
+| `load_session_runs` | `read` | Runs `scripts/query-sessions.ts` | The same fields for sessions |
+| `build_daily_report` | `idempotent` | Queries again, renders the PDF and highlights, stores both | `pdfSha256`, `pdfBytes`, `highlights`, `sectionOrder`, plus the date, business, and source |
+| `post_daily_report` | `idempotent` | Queries and renders again, stores both, then posts to Slack when delivery is `slack` | `delivered`, `highlights`, `pdfSha256`, `pdfBytes`, plus the date and business |
 
-The schedule handler calls these four tools in order. It does not start a model turn.
+`delivered` is `slack` after a post, `file` when delivery is `file`, and `deduped` when that PDF was already posted.
+
+- **Stored files.** Both report tools write `<businessId>/<reportDate>.pdf` and `<businessId>/<reportDate>.highlights.txt` to agent files, in the deployment scope under partition `finops`.
+- **No double post.** After a Slack post, the PDF hash is stored under the key `finops:<businessId>:<reportDate>`. A later call with the same hash returns `deduped`. If the day's rows changed, the hash differs and the new PDF is posted.
+- **Evals.** In an eval session, [`bot/lib/tool-env.ts`](bot/lib/tool-env.ts) forces the sample file and file delivery, so an eval never calls Supabase or Slack.
+- **Dry run.** `build_daily_report` and `post_daily_report` declare a `dryRunResult`, so a dry run returns the result shape with no query, render, or post.
+- **Hashes.** `contentSha256` is the SHA-256 of the parsed rows as key-sorted JSON. `pdfSha256` is the SHA-256 of the PDF bytes.
+
+## Schedule
+
+[`bot/schedules/daily-finops.ts`](bot/schedules/daily-finops.ts) is the only trigger. Its name is `daily-finops`.
+
+- The cron comes from `FINOPS_ANALYSIS_BOT_CRON`, read when the module loads. The default is `0 20 * * *`.
+- The handler uses `callTool`, so no model turn starts and no session is created.
+- It stops at the first tool error and throws `<tool> failed: <result>`.
+- `agent-sdk dev` does not fire schedules. Dispatch by hand as shown in [Run it locally](#run-it-locally).
+- Run schedules in one `serve` process per project. Two processes would both fire.
+
+To rebuild an earlier day, call `post_daily_report` with that `reportDate`.
+
+## Model and instructions
+
+[`bot/agent.ts`](bot/agent.ts) sets the model to `grok-4.7` with `reasoning_effort` `high` and `fast` `true`. The model runs only when a person messages the agent, for example with `agent-sdk run` or `agent-sdk chat`.
+
+[`bot/instructions.md`](bot/instructions.md) is the served prompt. It limits the model to:
+
+- calling the four tools in order with the date the person named
+- repeating a tool error unchanged and stopping
+- replying with the `highlights` string from `post_daily_report` and no other text
+
+It may not change sections, numbers, the Slack message, the SQL, the schema, or which rows count as failures.
+
+[`AGENTS.md`](AGENTS.md) is for coding agents editing this project. It is not part of the served prompt.
+
+## Safety
+
+- **Read only.** [`bot/lib/db.ts`](bot/lib/db.ts) accepts one `SELECT` or `WITH` statement with no semicolon and no write keyword, and runs it inside `begin read only` with a 30 second statement timeout. Use a database role that can only read the two tables.
+- **Parameterized.** The business id and the window bounds are `$1`, `$2`, and `$3`. Identifiers come only from the schema file and are checked against a strict pattern.
+- **No leaked URLs.** A Postgres URL in an error message is replaced with `postgresql://redacted` before the error is returned.
+- **Secrets.** The tools read the database URL and the Slack token when they run. Neither appears in a tool result. The sample path needs none.
+- **No side effects in evals.** Eval sessions cannot reach Supabase or Slack.
 
 ## Deploy
 
-The project has to be pushed before a deploy. From your own terminal, after `npm run check`:
+Deploys build from a pushed git ref, so commit and push first. Then, from this folder:
 
 ```bash
-npx @grok/agent-sdk validate --dir .
-npx @grok/agent-sdk deploy --dir . --dry-run
-npx @grok/agent-sdk deploy --dir .
+npx agent-sdk login
+npx agent-sdk validate --dir .
+npx agent-sdk deploy --dir . --dry-run
+npx agent-sdk deploy --dir .
 ```
 
-Set the secrets by name, not by pasting them into the shell history as arguments:
+Set the secrets by name. Pipe the value in so it does not land in shell history:
 
 ```bash
-printf %s "$FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL" | npx @grok/agent-sdk secret set finops-analysis-bot FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL
-printf %s "$FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN" | npx @grok/agent-sdk secret set finops-analysis-bot FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN
-printf %s "$FINOPS_ANALYSIS_BOT_SLACK_CHANNEL" | npx @grok/agent-sdk secret set finops-analysis-bot FINOPS_ANALYSIS_BOT_SLACK_CHANNEL
+printf %s "$FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL" | npx agent-sdk secret set finops-analysis-bot FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL
+printf %s "$FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN" | npx agent-sdk secret set finops-analysis-bot FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN
+printf %s "$FINOPS_ANALYSIS_BOT_SLACK_CHANNEL" | npx agent-sdk secret set finops-analysis-bot FINOPS_ANALYSIS_BOT_SLACK_CHANNEL
 ```
 
-Use a Slack bot token that can upload files to the channel, and invite the bot to that channel. Hosted egress allows `*.supabase.co`, `*.pooler.supabase.com`, `slack.com`, and `files.slack.com`.
+`bot/agent.ts` declares those three secret names and these egress hosts: `*.supabase.co`, `*.pooler.supabase.com`, `slack.com`, and `files.slack.com`. A deployed agent can reach no other host.
 
-`serve --dev` does not fire the cron. Dispatch it by hand:
-
-```bash
-curl -X POST http://127.0.0.1:3000/finops-analysis-bot/v1/dev/schedules/daily-finops
-```
+- With all three secrets set, the source resolves to `supabase` and delivery to `slack`. With none set, the schedule reads the sample file and posts nothing.
+- The other variables are not in `secretNames`. To change the business id on hosting, edit its default in `bot/lib/config.ts`, or add the name to `secretNames` and set it like the others.
+- The cron is read when the schedule module loads, and the Agent SDK deployment guide says hosted secrets arrive after modules load. Change a hosted cron by editing its default in `bot/lib/config.ts`.
+- The Agent SDK deployment guide says a raw TCP host is listed with its port. Postgres is raw TCP. If the dry run rejects the Supabase hosts or the first hosted run cannot connect, add the host and port from your URL to `egressDomains`.
+- Each deploy replaces the hosted schedules with the ones in `bot/schedules/`.
 
 Manage the deployment at https://cursor.com/dashboard/deployed-agents.
+
+## Tests and evals
+
+```bash
+npm test
+```
+
+| File | Covers |
+| --- | --- |
+| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
+| `tests/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, and bad timezone, cron, or channel values are rejected |
+| `tests/readme.test.ts` | This README against the code. See [Keeping this README current](#keeping-this-readme-current) |
+
+The tests use no network, no database, and no Slack token.
+
+```bash
+npx agent-sdk eval --dir . --list
+npx agent-sdk eval --dir .
+```
+
+[`evals/smoke.eval.ts`](evals/smoke.eval.ts) sends one message, then checks that the turn succeeded and that the four tools ran in order. It runs a model turn, so it needs `CURSOR_API_KEY`.
+
+## Change the report
+
+| To change | Edit | Then |
+| --- | --- | --- |
+| Colours, fonts, page size | `theme` in `bot/lib/theme.ts` | Rebuild the samples |
+| Section title or definition line | `sections` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md` and [Report sections](#report-sections) |
+| Add or reorder a section | `sections` in `bot/lib/theme.ts`, the `switch` in `bot/lib/pdf.ts`, and `DailyReport` in `bot/lib/metrics.ts` if it needs a new figure | Same as above |
+| Slack wording | `templates/slack-highlights.txt` | Rebuild the samples, update the expected text in `tests/report.test.ts` and [Slack message](#slack-message) |
+| A new Slack value | `highlightKeys` and `highlightValues` in `bot/lib/highlights.ts` | Same as above |
+| What counts as a failure or a ticket failure | `bot/lib/metrics.ts` | Update [Spend rules](#spend-rules), the section definitions, and `bot/instructions.md` |
+| Table or column names | `schema/assumed-schema.ts` | See [Remap the schema](#remap-the-schema) |
+| Posting time | `FINOPS_ANALYSIS_BOT_CRON` | Nothing else |
+
+Rebuild the samples with `npm run report:sample` and commit the three files in `examples/`. `npm test` compares the rendered PDF with the committed one, so a layout change fails until the sample is rebuilt.
+
+Keep rendering in code. Do not move numbers, charts, or the Slack text into the model prompt.
+
+## Troubleshooting
+
+Errors raised by this project:
+
+| Message contains | Cause and fix |
+| --- | --- |
+| `must be UTC. Agent SDK cron runs in UTC.` | `FINOPS_ANALYSIS_BOT_TIMEZONE` is not `UTC`, `GMT`, or `Etc/UTC`. Remove it or set `UTC` |
+| `must be a 5-field UTC cron expression.` | `FINOPS_ANALYSIS_BOT_CRON` has the wrong number of fields |
+| `must be a Slack channel ID such as C0123ABCDEF.` | The channel is a `#name`. Use the id from the channel's details in Slack |
+| `are required when DELIVERY is slack.` | Delivery is `slack` but the token or channel is missing |
+| `is required when DATA_SOURCE is supabase.` | The source is `supabase` but the database URL is unset |
+| `reportDate is not a real UTC day` | The date does not exist, such as `2026-02-30` |
+| `Refusing unsafe SQL identifier` | A name in `schema/assumed-schema.ts` is not lowercase snake case. See [Remap the schema](#remap-the-schema) |
+| `Report SQL must be a single SELECT or WITH query.` | A query script was edited into something other than one read statement |
+| `category feature requires feature_key` | A turn row has category `feature` and no feature key. Fix the row or map it in a view |
+| `ticket_id and ticket_status must both be set or both be null` | A row has one without the other |
+| `Unknown highlights placeholder` | The Slack template names a value that `bot/lib/highlights.ts` does not compute |
+| `Two report runs produced different output.` | A render depends on something other than the rows, such as the clock. Remove that input |
+| `Slack file upload failed with HTTP` | The upload POST was refused. Check egress to `files.slack.com` |
+
+Other things you may see:
+
+- **`Failed to load module: ... (bot/schedules/daily-finops.ts)`**. The schedule reads the config when it loads, so a config error above stops `validate`, `dev`, and `tool call`. Fix the variable named in the message.
+- **`spawnSync pdftoppm ENOENT`** from `npm run report:sample`. Poppler is not installed. The PDF and highlights were already written. Install Poppler, or use the command without `--png` in [Quick start](#quick-start).
+- **`Slack files.completeUploadExternal failed: not_in_channel.`** Invite the bot to the channel. `missing_scope` means the token lacks `files:write`.
+- **A report with zero turns.** No rows matched the business id and the UTC day. Check `FINOPS_ANALYSIS_BOT_BUSINESS_ID`, and that the `source` in the tool result is the one you expect.
+- **`delivered` is `file` when you expected Slack.** The token or channel is unset, or `FINOPS_ANALYSIS_BOT_DELIVERY=file` is set.
+- **The sample PDF test fails after an edit.** The layout changed. Rebuild the samples and commit them.
 
 ## Layout
 
 ```text
-bot/agent.ts                         model and hosting
-bot/instructions.md                  what the model may and may not change
-bot/schedules/daily-finops.ts        20:00 UTC, tools only, no model turn
-bot/tools/                           one tool per file
-bot/lib/metrics.ts                   the computed report object
-bot/lib/pdf.ts                       PDF from that object
-bot/lib/highlights.ts                Slack text from that object
-schema/assumed-schema.ts             the only physical names
-scripts/query-turns.ts               read-only turn SQL
-scripts/query-sessions.ts            read-only session SQL
-sample-data/                         one day of rows and a scratch seed
-templates/slack-highlights.txt       the Slack template
-examples/                            committed sample PDF and PNG
+.env.example                              every variable, with placeholders
+.gitignore                                local state and env files
+AGENTS.md                                 notes for coding agents editing this project
+README.md                                 this file
+package.json                              scripts and dependencies
+package-lock.json                         locked versions
+tsconfig.json                             typecheck settings
+bot/agent.ts                              model, egress hosts, secret names
+bot/instructions.md                       served prompt: what the model may and may not do
+bot/schedules/daily-finops.ts             the cron trigger; calls the tools, no model turn
+bot/tools/load_turn_runs.ts               summary of the day's turn rows
+bot/tools/load_session_runs.ts            summary of the day's session rows
+bot/tools/build_daily_report.ts           render and store the PDF and highlights
+bot/tools/post_daily_report.ts            render, store, post to Slack, skip a repeat
+bot/lib/config.ts                         reads and validates the environment
+bot/lib/dates.ts                          UTC day window and the previous-day rule
+bot/lib/db.ts                             read-only Postgres client and SQL guard
+bot/lib/hash.ts                           key-sorted JSON and SHA-256
+bot/lib/highlights.ts                     fills the Slack template from the report
+bot/lib/metrics.ts                        computes the DailyReport object
+bot/lib/money.ts                          integer-cent parsing and formatting
+bot/lib/paths.ts                          project root and direct-run check
+bot/lib/pdf.ts                            draws the PDF from the report
+bot/lib/pipeline.ts                       query, compute, render: used by tools and scripts
+bot/lib/rows.ts                           strict parsing of turn and session rows
+bot/lib/run-script.ts                     runs a query script as a child process
+bot/lib/sample.ts                         reads and filters the sample file
+bot/lib/slack.ts                          Slack external file upload
+bot/lib/theme.ts                          page, fonts, colours, and the section list
+bot/lib/tool-env.ts                       forces sample data and file delivery in evals
+evals/evals.config.ts                     eval settings
+evals/smoke.eval.ts                       the tools run in order
+examples/finops-highlights.txt            sample Slack message
+examples/finops-sample-report-page1.png   first page of the sample PDF
+examples/finops-sample-report.pdf         sample PDF
+sample-data/day.json                      one day of sample rows
+sample-data/seed.sql                      generated scratch-database seed
+schema/assumed-schema.ts                  the only physical table and column names
+scripts/query-sessions.ts                 read-only session SQL
+scripts/query-turns.ts                    read-only turn SQL
+scripts/render-seed.ts                    writes sample-data/seed.sql
+scripts/run-report.ts                     builds the report locally, twice, and compares
+templates/slack-highlights.txt            the Slack template
+tests/readme.test.ts                      this README against the code
+tests/report.test.ts                      figures, rendering, Slack upload
+tests/sql.test.ts                         SQL, seed, and config guards
 ```
+
+The `.gitkeep` files under `bot/` come from the scaffold. The folders they hold open are optional.
+
+## Dependencies
+
+The scaffold ships with `@grok/agent-sdk` and `zod`. This template adds three packages it cannot work without.
+
+| Package | Version | Why |
+| --- | --- | --- |
+| `@grok/agent-sdk` | `^0.7.4` | Runtime and CLI |
+| `zod` | `^4.6.5` | Tool input schemas |
+| `pdfkit` | `^0.17.2` | Draws the PDF in code, so no model or browser is in the render path |
+| `pg` | `^8.16.3` | Postgres client for the read-only Supabase queries |
+| `tsx` | `^4.21.0` | Runs the TypeScript query scripts as child processes, and the tests |
+
+`typescript` and the `@types` packages are development only.
+
+## Keeping this README current
+
+This README is part of the template. A change to the agent updates it in the same pull request.
+
+`npm test` runs [`tests/readme.test.ts`](tests/readme.test.ts), which reads this file and fails when it disagrees with the code:
+
+- the [Configuration](#configuration) table against the variables `bot/lib/config.ts` reads, their defaults, and `.env.example`
+- the [Tools](#tools) table against the files in `bot/tools/` and each tool's `effect`
+- the [Report sections](#report-sections) table against `sections` in `bot/lib/theme.ts`
+- the [Assumed schema](#assumed-schema) tables and allowed values against `schema/assumed-schema.ts`
+- the [Slack message](#slack-message) template, sample, and placeholder list against the files and `highlightKeys`
+- the [Layout](#layout) tree against the files on disk, in both directions
+- the [Dependencies](#dependencies) table against `package.json`, plus every `npm` script named here
+- the model, egress hosts, and secret names against `bot/agent.ts`
+- each message in the [Troubleshooting](#troubleshooting) table against the source
+- every relative link and image
+
+The test cannot check prose. When behaviour changes, also read [How a run works](#how-a-run-works), [Spend rules](#spend-rules), and [Change the report](#change-the-report), and rerun any command whose output is quoted here.
