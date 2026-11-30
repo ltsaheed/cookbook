@@ -97,6 +97,12 @@ npx tsx scripts/render-seed.ts
 
 Copy `.env.example` to `.env.local`. Never commit real tokens.
 
+`agent-sdk dev` and `agent-sdk serve` load `.env.local`. `agent-sdk tool call` and the scripts do not read it. Start those with `node --env-file=.env.local`, or export the values in your shell first:
+
+```bash
+node --env-file=.env.local --import tsx scripts/run-report.ts --date 2026-11-29 --out examples
+```
+
 | Variable | Purpose |
 | --- | --- |
 | `FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL` | Read-only Postgres URL. Include `sslmode=require` for Supabase. |
@@ -105,10 +111,11 @@ Copy `.env.example` to `.env.local`. Never commit real tokens.
 | `FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN` | Bot token used only to upload the PDF. |
 | `FINOPS_ANALYSIS_BOT_SLACK_CHANNEL` | Channel ID, such as `C0123ABCDEF`. |
 | `FINOPS_ANALYSIS_BOT_DELIVERY` | `file` or `slack`. Default is `slack` when both Slack values are set. |
-| `FINOPS_ANALYSIS_BOT_CRON` | 5-field cron. Default `0 20 * * *`. |
 | `FINOPS_ANALYSIS_BOT_TIMEZONE` | Must be `UTC`, `GMT`, or `Etc/UTC`. |
 
 Agent SDK evaluates schedule cron in UTC. A non-UTC timezone is rejected so the report day cannot drift.
+
+The schedule is not an environment value. It is `REPORT_CRON_UTC` in `bot/lib/config.ts`, set to `0 20 * * *`. Cursor hosting registers schedules at deploy, before any environment value reaches the agent, so change the constant and deploy again.
 
 Slack is outbound only. The schedule is the production trigger. There is no mention or DM channel.
 
@@ -143,7 +150,9 @@ printf %s "$FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN" | npx @grok/agent-sdk secret se
 printf %s "$FINOPS_ANALYSIS_BOT_SLACK_CHANNEL" | npx @grok/agent-sdk secret set finops-analysis-bot FINOPS_ANALYSIS_BOT_SLACK_CHANNEL
 ```
 
-Use a Slack bot token that can upload files to the channel, and invite the bot to that channel. Hosted egress allows `*.supabase.co`, `*.pooler.supabase.com`, `slack.com`, and `files.slack.com`.
+Use a Slack bot token that can upload files to the channel, and invite the bot to that channel.
+
+Hosted egress allows `slack.com` and `files.slack.com`. It does not allow your database yet. Postgres is raw TCP, which Cursor hosting opens only for an exact `host:port` entry, and a wildcard host cannot carry a port. Before you deploy against Supabase, add the host and port from your database URL to `SUPABASE_POSTGRES_EGRESS` in `bot/agent.ts`, for example `aws-0-eu-west-2.pooler.supabase.com:5432`. If your team restricts egress, the team allowlist also needs a `CIDR:port` entry that covers that host.
 
 `serve --dev` does not fire the cron. Dispatch it by hand:
 
