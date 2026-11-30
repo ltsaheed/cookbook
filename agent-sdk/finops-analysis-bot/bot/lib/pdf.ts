@@ -5,9 +5,66 @@ import { formatCount, formatShare, formatUsd } from "./money.js";
 import type { DailyReport, MoneyRow } from "./metrics.js";
 import { sections, theme, type SectionId } from "./theme.js";
 
+export type MarkRole =
+  | "page_band"
+  | "page_title"
+  | "page_meta"
+  | "page_source"
+  | "page_summary"
+  | "page_footer"
+  | "section_title"
+  | "section_definition"
+  | "section_rule"
+  | "tile_box"
+  | "tile_label"
+  | "tile_value"
+  | "tile_caption"
+  | "note"
+  | "table_head_band"
+  | "table_head"
+  | "table_cell"
+  | "table_empty"
+  | "bar_label"
+  | "bar"
+  | "bar_value";
+
+type MarkBase = {
+  role: MarkRole;
+  /** Null for page chrome: the header band and the footer. */
+  section: SectionId | null;
+  /** Zero-based page index. */
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  /** Row index within the section's table, tiles, or bar chart. */
+  row?: number;
+  column?: number;
+};
+
+export type TextMark = MarkBase & {
+  kind: "text";
+  /** The string as drawn, after it was cut to its box. */
+  value: string;
+  font: string;
+  size: number;
+  align: "left" | "right";
+};
+
+export type RectMark = MarkBase & { kind: "rect" };
+
+export type LayoutMark = TextMark | RectMark;
+
 export type RenderedPdf = {
   pdf: Buffer;
   lines: string[];
+  /**
+   * Every rectangle and string drawn, in draw order. It is recorded where the
+   * draw call is made, so evals can check the design without parsing glyphs.
+   */
+  marks: LayoutMark[];
 };
 
 type Paint = {
@@ -16,13 +73,19 @@ type Paint = {
   color: string;
   width: number;
   align?: "left" | "right";
+  role: MarkRole;
+  row?: number;
+  column?: number;
 };
 
 type State = {
   doc: PDFKit.PDFDocument;
   report: DailyReport;
   y: number;
+  page: number;
+  section: SectionId | null;
   lines: string[];
+  marks: LayoutMark[];
 };
 
 const LEFT = theme.page.margin;
@@ -36,6 +99,7 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
   return new Promise((resolve, reject) => {
     const fixed = reportInstant(report.reportDate);
     const lines: string[] = [];
+    const marks: LayoutMark[] = [];
     const doc = new PDFDocument({
       size: [theme.page.width, theme.page.height],
       margin: theme.page.margin,
@@ -58,9 +122,9 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
     });
     doc.on("error", reject);
     doc.on("end", () => {
-      resolve({ pdf: Buffer.concat(chunks), lines });
+      resolve({ pdf: Buffer.concat(chunks), lines, marks });
     });
-    const state: State = { doc, report, y: 0, lines };
+    const state: State = { doc, report, y: 0, page: 0, section: null, lines, marks };
     drawHeader(state);
     for (const section of sections) {
       drawSection(state, section.id);
@@ -72,31 +136,64 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
 
 function paint(state: State, value: string, x: number, y: number, options: Paint): void {
   const saved = state.doc.y;
+  const align = options.align ?? "left";
   state.doc.font(options.font).fontSize(options.size).fillColor(options.color);
   state.doc.text(value, x, y, {
     width: options.width,
     height: options.size + 4,
-    align: options.align ?? "left",
+    align,
     lineBreak: false,
   });
   state.doc.y = saved;
   state.lines.push(value);
+  state.marks.push({
+    kind: "text",
+    role: options.role,
+    section: state.section,
+    page: state.page,
+    x,
+    y,
+    width: options.width,
+    height: options.size + 4,
+    color: options.color,
+    row: options.row,
+    column: options.column,
+    value,
+    font: options.font,
+    size: options.size,
+    align,
+  });
+}
+
+function fill(
+  state: State,
+  box: { x: number; y: number; width: number; height: number },
+  color: string,
+  role: MarkRole,
+  row?: number,
+): void {
+  state.doc.rect(box.x, box.y, box.width, box.height).fill(color);
+  state.marks.push({ kind: "rect", role, section: state.section, page: state.page, ...box, color, row });
 }
 
 function drawHeader(state: State): void {
   const { report } = state;
-  state.doc.rect(0, 0, theme.page.width, 56).fill(theme.color.header);
+  const section = state.section;
+  state.section = null;
+  fill(state, { x: 0, y: 0, width: theme.page.width, height: 56 }, theme.color.header, "page_band");
   paint(state, "Cursor FinOps daily", LEFT, 12, {
     size: 16,
     font: theme.font.bold,
     color: theme.color.headerText,
     width: 320,
+    role: "page_title",
   });
   paint(state, `${report.reportDate} UTC  ${report.businessId}`, LEFT, 34, {
     size: 9,
     font: theme.font.regular,
     color: theme.color.headerText,
     width: 280,
+    role: "page_meta",
   });
   paint(state, report.source, LEFT + 300, 34, {
     size: 9,
@@ -104,6 +201,7 @@ function drawHeader(state: State): void {
     color: theme.color.headerText,
     width: 215,
     align: "right",
+    role: "page_source",
   });
   state.y = 68;
   paint(
@@ -111,9 +209,10 @@ function drawHeader(state: State): void {
     `Window ${report.windowStart} to ${report.windowEnd}. Turn spend ${formatUsd(report.turnSpendCents)}. Session spend ${formatUsd(report.sessionSpendCents)}.`,
     LEFT,
     state.y,
-    { size: 8, font: theme.font.regular, color: theme.color.muted, width: WIDTH },
+    { size: 8, font: theme.font.regular, color: theme.color.muted, width: WIDTH, role: "page_summary" },
   );
   state.y = 84;
+  state.section = section;
 }
 
 function ensure(state: State, height: number): void {
@@ -121,6 +220,7 @@ function ensure(state: State, height: number): void {
     return;
   }
   state.doc.addPage();
+  state.page += 1;
   drawHeader(state);
 }
 
@@ -131,6 +231,7 @@ function heading(state: State, title: string, definition: string): void {
     font: theme.font.bold,
     color: theme.color.ink,
     width: WIDTH,
+    role: "section_title",
   });
   state.y += 16;
   const saved = state.doc.y;
@@ -138,15 +239,30 @@ function heading(state: State, title: string, definition: string): void {
   state.doc.text(definition, LEFT, state.y, { width: WIDTH, height: 22 });
   state.doc.y = saved;
   state.lines.push(definition);
+  state.marks.push({
+    kind: "text",
+    role: "section_definition",
+    section: state.section,
+    page: state.page,
+    x: LEFT,
+    y: state.y,
+    width: WIDTH,
+    height: 22,
+    color: theme.color.muted,
+    value: definition,
+    font: theme.font.regular,
+    size: 8,
+    align: "left",
+  });
   state.y += 24;
-  state.doc.rect(LEFT, state.y, WIDTH, 1).fill(theme.color.rule);
+  fill(state, { x: LEFT, y: state.y, width: WIDTH, height: 1 }, theme.color.rule, "section_rule");
   state.y += 8;
 }
 
 function table(state: State, headers: readonly string[], rows: readonly (readonly string[])[], widths: readonly number[]): void {
   const drawHead = (): void => {
     ensure(state, 16);
-    state.doc.rect(LEFT, state.y, WIDTH, 16).fill(theme.color.band);
+    fill(state, { x: LEFT, y: state.y, width: WIDTH, height: 16 }, theme.color.band, "table_head_band");
     let x = LEFT + 4;
     headers.forEach((header, index) => {
       paint(state, header, x, state.y + 4, {
@@ -154,6 +270,8 @@ function table(state: State, headers: readonly string[], rows: readonly (readonl
         font: theme.font.bold,
         color: theme.color.ink,
         width: (widths[index] ?? 40) - 8,
+        role: "table_head",
+        column: index,
       });
       x += widths[index] ?? 0;
     });
@@ -167,11 +285,12 @@ function table(state: State, headers: readonly string[], rows: readonly (readonl
       font: theme.font.regular,
       color: theme.color.muted,
       width: WIDTH - 8,
+      role: "table_empty",
     });
     state.y += 20;
     return;
   }
-  for (const row of rows) {
+  for (const [rowIndex, row] of rows.entries()) {
     if (state.y + 16 > theme.page.bottomLimit) {
       drawHead();
     }
@@ -183,6 +302,9 @@ function table(state: State, headers: readonly string[], rows: readonly (readonl
         font: theme.font.regular,
         color: theme.color.ink,
         width: (widths[index] ?? 40) - 8,
+        role: "table_cell",
+        row: rowIndex,
+        column: index,
       });
       x += widths[index] ?? 0;
     });
@@ -205,15 +327,19 @@ function bars(state: State, rows: readonly MoneyRow[]): void {
       font: theme.font.regular,
       color: theme.color.ink,
       width: 120,
+      role: "bar_label",
+      row: index,
     });
     if (barWidth > 0) {
-      state.doc.rect(LEFT + 128, state.y, barWidth, 8).fill(color);
+      fill(state, { x: LEFT + 128, y: state.y, width: barWidth, height: 8 }, color, "bar", index);
     }
     paint(state, formatUsd(row.cents), LEFT + 360, state.y, {
       size: 8,
       font: theme.font.regular,
       color: theme.color.ink,
       width: 80,
+      role: "bar_value",
+      row: index,
     });
     state.y += 14;
   }
@@ -236,6 +362,7 @@ function drawSection(state: State, id: SectionId): void {
   if (!section) {
     return;
   }
+  state.section = id;
   heading(state, section.title, section.definition);
   const { report } = state;
   switch (id) {
@@ -268,6 +395,7 @@ function drawSection(state: State, id: SectionId): void {
       throw new Error(`Unhandled section ${String(neverId)}`);
     }
   }
+  state.section = null;
 }
 
 function drawModel(state: State, report: DailyReport): void {
@@ -286,24 +414,30 @@ function drawModel(state: State, report: DailyReport): void {
   ];
   tiles.forEach((tile, index) => {
     const x = LEFT + index * (box + gap);
-    state.doc.rect(x, state.y, box, 46).fill(theme.color.band);
+    fill(state, { x, y: state.y, width: box, height: 46 }, theme.color.band, "tile_box", index);
     paint(state, tile[0] ?? "", x + 6, state.y + 4, {
       size: 7,
       font: theme.font.regular,
       color: theme.color.muted,
       width: box - 12,
+      role: "tile_label",
+      row: index,
     });
     paint(state, tile[1] ?? "", x + 6, state.y + 16, {
       size: 9,
       font: theme.font.bold,
       color: theme.color.ink,
       width: box - 12,
+      role: "tile_value",
+      row: index,
     });
     paint(state, tile[2] ?? "", x + 6, state.y + 30, {
       size: 7,
       font: theme.font.regular,
       color: theme.color.muted,
       width: box - 12,
+      role: "tile_caption",
+      row: index,
     });
   });
   state.y += 56;
@@ -331,7 +465,7 @@ function drawFailures(state: State, report: DailyReport): void {
     `Turn failure spend ${formatUsd(report.failureSpendCents)} (${report.failureShare} of turn spend), ${formatCount(report.failureTurnCount)} turns.`,
     LEFT,
     state.y,
-    { size: 8, font: theme.font.regular, color: theme.color.danger, width: WIDTH },
+    { size: 8, font: theme.font.regular, color: theme.color.danger, width: WIDTH, role: "note", row: 0 },
   );
   state.y += 12;
   paint(
@@ -339,7 +473,7 @@ function drawFailures(state: State, report: DailyReport): void {
     `Session failure spend ${formatUsd(report.failureSessionSpendCents)} across ${formatCount(report.failureSessionCount)} sessions. Not added to the turn total.`,
     LEFT,
     state.y,
-    { size: 8, font: theme.font.regular, color: theme.color.ink, width: WIDTH },
+    { size: 8, font: theme.font.regular, color: theme.color.ink, width: WIDTH, role: "note", row: 1 },
   );
   state.y += 16;
   table(
@@ -361,7 +495,7 @@ function drawTickets(state: State, report: DailyReport): void {
     `${formatCount(report.ticketFailureCount)} tickets, ${formatUsd(report.ticketFailureSpendCents)}.`,
     LEFT,
     state.y,
-    { size: 8, font: theme.font.regular, color: theme.color.ink, width: WIDTH },
+    { size: 8, font: theme.font.regular, color: theme.color.ink, width: WIDTH, role: "note", row: 0 },
   );
   state.y += 14;
   table(
@@ -376,6 +510,8 @@ function drawTickets(state: State, report: DailyReport): void {
   );
 }
 
+const FOOTER_NOTE = "Same rows always produce the same PDF.";
+
 function stampFooters(state: State): void {
   const range = state.doc.bufferedPageRange();
   for (let index = 0; index < range.count; index += 1) {
@@ -386,7 +522,7 @@ function stampFooters(state: State): void {
     const saved = state.doc.y;
     state.doc.font(theme.font.regular).fontSize(8).fillColor(theme.color.muted);
     state.doc.text(label, LEFT, 818, { lineBreak: false, width: 120, height: 12 });
-    state.doc.text("Same rows always produce the same PDF.", LEFT + 140, 818, {
+    state.doc.text(FOOTER_NOTE, LEFT + 140, 818, {
       lineBreak: false,
       width: 375,
       height: 12,
@@ -395,6 +531,21 @@ function stampFooters(state: State): void {
     state.doc.y = saved;
     state.doc.page.margins.bottom = bottom;
     state.lines.push(label);
+    const footer = {
+      kind: "text" as const,
+      role: "page_footer" as const,
+      section: null,
+      page: index,
+      y: 818,
+      height: 12,
+      color: theme.color.muted,
+      font: theme.font.regular,
+      size: 8,
+    };
+    state.marks.push(
+      { ...footer, x: LEFT, width: 120, value: label, align: "left" },
+      { ...footer, x: LEFT + 140, width: 375, value: FOOTER_NOTE, align: "right" },
+    );
   }
 }
 
