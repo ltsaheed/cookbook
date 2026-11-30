@@ -43,6 +43,34 @@ export function reportInstant(reportDate: string): Date {
   return new Date(`${reportDate}T20:00:00.000Z`);
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** "Sunday, 29 November 2026". Built by hand so no locale data can change it. */
+export function longUtcDate(reportDate: string): string {
+  assertReportDate(reportDate);
+  const day = new Date(`${reportDate}T00:00:00.000Z`);
+  return `${WEEKDAYS[day.getUTCDay()]}, ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]} ${day.getUTCFullYear()}`;
+}
+
+/** "2026-11-29 00:00" from an ISO instant such as a window bound. */
+export function minuteLabel(iso: string): string {
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+}
+
 export function readDateArg(argv: readonly string[]): string {
   const index = argv.indexOf("--date");
   const value = index >= 0 ? argv[index + 1] : undefined;

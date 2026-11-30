@@ -3,17 +3,17 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { previousUtcReportDate, utcDayWindow } from "../bot/lib/dates.js";
+import { longUtcDate, previousUtcReportDate, utcDayWindow } from "../bot/lib/dates.js";
 import { renderHighlights } from "../bot/lib/highlights.js";
 import { decimalToCents, formatAverageUsd, formatShare, formatUsd } from "../bot/lib/money.js";
 import { computeReport } from "../bot/lib/metrics.js";
 import { buildDailyArtifacts } from "../bot/lib/pipeline.js";
 import { renderPdf } from "../bot/lib/pdf.js";
-import { projectRoot } from "../bot/lib/paths.js";
 import { parseSession, parseTurn } from "../bot/lib/rows.js";
 import { readSampleFile } from "../bot/lib/sample.js";
 import { postReportToSlack } from "../bot/lib/slack.js";
-import { sections } from "../bot/lib/theme.js";
+import { sections, theme } from "../bot/lib/theme.js";
+import { exampleDirectory, exampleEnv, exampleReports } from "../scripts/render-examples.js";
 
 const sampleEnv: NodeJS.ProcessEnv = {
   FINOPS_ANALYSIS_BOT_DATA_SOURCE: "sample",
@@ -57,6 +57,8 @@ test("money helpers round half up", () => {
   assert.equal(formatAverageUsd(2215, 9), "$2.4611");
   assert.equal(formatAverageUsd(2215, 5), "$4.4300");
   assert.equal(formatShare(1050, 2215), "47.4%");
+  assert.equal(formatUsd(152778), "$1,527.78");
+  assert.equal(formatAverageUsd(123456789, 2), "$617,283.9450");
 });
 
 test("schedule date is the previous UTC day", () => {
@@ -96,10 +98,69 @@ test("two PDF renders match and follow the section order", async () => {
     assert.ok(at > from, section.title);
     from = at;
   }
-  const committed = fs.readFileSync(path.join(projectRoot(), "examples", "finops-sample-report.pdf"));
+  const committed = fs.readFileSync(path.join(exampleDirectory("standard-day"), "report.pdf"));
   assert.ok(first.pdf.equals(committed));
-  const highlights = fs.readFileSync(path.join(projectRoot(), "examples", "finops-highlights.txt"), "utf8");
+  const highlights = fs.readFileSync(path.join(exampleDirectory("standard-day"), "highlights.txt"), "utf8");
   assert.equal(highlights, `${HIGHLIGHTS}\n`);
+});
+
+test("the cover leads with the day's results and lists every section", async () => {
+  const rendered = await renderPdf(sampleReport());
+  const cover = rendered.lines.slice(0, rendered.lines.indexOf("SECTION 01"));
+  assert.equal(longUtcDate("2026-11-29"), "Sunday, 29 November 2026");
+  for (const expected of [
+    theme.coverTitle,
+    "Sunday, 29 November 2026",
+    "Results for the day",
+    "$22.15",
+    "$2.4611",
+    "$4.4300",
+    "47.4% of turn spend, 2 turns",
+    "2 tickets",
+    "turn_0004, grok-4.7",
+    "ses_0002, grok-4.7",
+    "Where the spend went",
+  ]) {
+    assert.ok(cover.includes(expected), expected);
+  }
+  const contents = rendered.lines.slice(rendered.lines.indexOf("Contents"));
+  for (const section of sections) {
+    assert.ok(contents.includes(section.title), section.title);
+  }
+});
+
+test("every page has the logo header and a numbered footer", async () => {
+  const rendered = await renderPdf(sampleReport());
+  assert.equal(rendered.pageCount, 4);
+  const count = (value: string): number => rendered.lines.filter((line) => line === value).length;
+  assert.equal(count(theme.title), rendered.pageCount);
+  for (let page = 1; page <= rendered.pageCount; page += 1) {
+    assert.equal(count(`Page ${page} of ${rendered.pageCount}`), 1);
+  }
+  assert.equal(logoCount(rendered.pdf), rendered.pageCount);
+});
+
+test("committed example reports match a fresh run", async () => {
+  for (const example of exampleReports) {
+    const directory = exampleDirectory(example.slug);
+    const artifacts = await buildDailyArtifacts(example.date, exampleEnv);
+    assert.ok(artifacts.pdf.equals(fs.readFileSync(path.join(directory, "report.pdf"))), example.slug);
+    assert.equal(fs.readFileSync(path.join(directory, "highlights.txt"), "utf8"), `${artifacts.highlights}\n`);
+    const pages = fs.readdirSync(directory).filter((name) => /^page-\d+\.png$/.test(name));
+    assert.equal(pages.length, artifacts.pageCount, example.slug);
+    assert.equal(logoCount(artifacts.pdf), artifacts.pageCount, example.slug);
+  }
+});
+
+test("the example days cover a busy day and a day with no runs", async () => {
+  const busy = await buildDailyArtifacts("2026-11-27", exampleEnv);
+  assert.equal(busy.report.turnCount, 48);
+  assert.equal(busy.report.sessionCount, 16);
+  assert.equal(busy.report.turnSpendCents, 152778);
+  assert.match(busy.highlights, /Turn spend \$1,527\.78/);
+  const quiet = await buildDailyArtifacts("2026-11-28", exampleEnv);
+  assert.equal(quiet.report.turnCount, 0);
+  assert.equal(quiet.report.sessionCount, 0);
 });
 
 test("script pipeline matches the in-memory report", async () => {
@@ -166,6 +227,11 @@ test("Slack post sends the PDF bytes and the highlights template", async () => {
   assert.equal(JSON.parse(calls[2]?.body ?? "{}").initial_comment, HIGHLIGHTS);
   assert.equal(JSON.parse(calls[2]?.body ?? "{}").channel_id, "C0123ABCDEF");
 });
+
+/** The PDF is uncompressed, so the first move of the logo outline can be counted. */
+function logoCount(pdf: Buffer): number {
+  return pdf.toString("latin1").split("\n77.292 15.094 m\n").length - 1;
+}
 
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });

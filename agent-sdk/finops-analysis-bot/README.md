@@ -4,9 +4,9 @@ A scheduled Agent SDK agent. Every day at 20:00 UTC it reads one complete UTC da
 
 The PDF, the charts, the tables, and the Slack text are rendered in code from one computed report object. The same rows always produce the same PDF bytes and the same message. The model does not choose numbers, colours, section order, or wording.
 
-![First page of the sample report](examples/finops-sample-report-page1.png)
+![Cover page of the sample report](examples/standard-day/page-1.png)
 
-The full sample is [`examples/finops-sample-report.pdf`](examples/finops-sample-report.pdf) (two pages). It is built from [`sample-data/day.json`](sample-data/day.json) and needs no Supabase URL and no Slack token.
+The full sample is [`examples/standard-day/report.pdf`](examples/standard-day/report.pdf) (four pages). It is built from [`sample-data/day.json`](sample-data/day.json) and needs no Supabase URL and no Slack token. [Report format](#report-format) describes the layout and lists two more reference reports.
 
 ## Contents
 
@@ -15,6 +15,7 @@ The full sample is [`examples/finops-sample-report.pdf`](examples/finops-sample-
 - [Quick start](#quick-start)
 - [Run it locally](#run-it-locally)
 - [Report sections](#report-sections)
+- [Report format](#report-format)
 - [Spend rules](#spend-rules)
 - [Slack message](#slack-message)
 - [Assumed schema](#assumed-schema)
@@ -52,7 +53,7 @@ The full sample is [`examples/finops-sample-report.pdf`](examples/finops-sample-
 flowchart TD
   S["Schedule<br/>0 20 * * * UTC"] -->|"reportDate = previous UTC day"| T["load_turn_runs<br/>load_session_runs<br/>build_daily_report<br/>post_daily_report"]
   T --> Q["scripts/query-turns.ts<br/>scripts/query-sessions.ts"]
-  Q -->|"source sample"| J["sample-data/day.json"]
+  Q -->|"source sample"| J["sample-data/*.json"]
   Q -->|"source supabase, read only"| DB[("Postgres")]
   Q --> R["bot/lib/rows.ts<br/>strict row parsing, costs to integer cents"]
   R --> M["bot/lib/metrics.ts<br/>one DailyReport object"]
@@ -88,7 +89,7 @@ npm test
 npm run validate
 ```
 
-`npm run check` is the typecheck (`tsc --noEmit`). `npm run validate` runs `agent-sdk validate --dir .`. `npm test` runs the unit tests with the sample day.
+`npm run check` is the typecheck (`tsc --noEmit`). `npm run validate` runs `agent-sdk validate --dir .`. `npm test` runs the unit tests with the sample days.
 
 Build the sample report:
 
@@ -96,16 +97,16 @@ Build the sample report:
 npm run report:sample
 ```
 
-That writes these files and prints their paths:
+That writes these files into `examples/standard-day/` and prints their paths:
 
-- `examples/finops-sample-report.pdf`
-- `examples/finops-highlights.txt`
-- `examples/finops-sample-report-page1.png`
+- `report.pdf`
+- `highlights.txt`
+- `page-1.png` to `page-4.png`, one per page
 
-The command builds the report twice and exits non-zero if the PDF, the highlights, or the first-page PNG differ. The PNG step needs `pdftoppm` from Poppler. Without Poppler, build the PDF and the highlights only:
+The command builds the report twice and exits non-zero if the PDF, the highlights, or a page PNG differ. The PNG step needs `pdftoppm` from Poppler. Without Poppler, build the PDF and the highlights only:
 
 ```bash
-node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples
+node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples/standard-day
 ```
 
 Model turns (`agent-sdk run`, `chat`, and `eval`) need a Cursor API key in `CURSOR_API_KEY`. `validate`, `info`, `tool call`, the dev schedule dispatch, and every `npm` script above do not.
@@ -134,7 +135,7 @@ npm run dev
 curl -X POST http://127.0.0.1:3000/finops-analysis-bot/v1/dev/schedules/daily-finops
 ```
 
-The response is `{"scheduleId":"daily-finops","sessionIds":[]}`, and the server log shows the four tools in order. The dispatch always reports the previous UTC day, so it finds sample rows only when run on 2026-11-30 UTC. On other days it produces the empty-day report. The dev server keeps its state in `.agent-serve/`, which is ignored by git.
+The response is `{"scheduleId":"daily-finops","sessionIds":[]}`, and the server log shows the four tools in order. The dispatch always reports the previous UTC day, so it finds sample rows only when run on 2026-11-30 or 2026-11-28 UTC. On other days it produces the empty-day report. The dev server keeps its state in `.agent-serve/`, which is ignored by git.
 
 ### Ask the model to run it
 
@@ -161,7 +162,7 @@ Leave `FINOPS_ANALYSIS_BOT_DELIVERY=file` until the PDF looks right. With `slack
 
 ## Report sections
 
-The order, ids, and titles are fixed in [`bot/lib/theme.ts`](bot/lib/theme.ts). The PDF is A4 in Helvetica. Every page has a header with the report date, business id, data source, the UTC window, turn spend, and session spend, and a footer with the page number.
+The order, ids, and titles are fixed in [`bot/lib/theme.ts`](bot/lib/theme.ts). The PDF is A4 in Helvetica. The sections start on page 2, after the cover. [Report format](#report-format) covers the cover, the header, and the footer.
 
 | # | Title | Id | Contents |
 | --- | --- | --- | --- |
@@ -170,11 +171,38 @@ The order, ids, and titles are fixed in [`bot/lib/theme.ts`](bot/lib/theme.ts). 
 | 3 | Cost per feature | `cost_per_feature` | Turn cost for category `feature`, by feature key |
 | 4 | Cost per bugfix | `cost_per_bugfix` | Turn cost for category `bugfix`, by bugfix key |
 | 5 | Breakdown by team | `breakdown_by_team` | Turn cost by team |
-| 6 | Expenditure on failures | `expenditure_on_failures` | Turn failure spend, its share of turn spend, and the turn count. Session failure spend beside it. A table of each failed turn, and a success against failure bar |
+| 6 | Expenditure on failures | `expenditure_on_failures` | Three tiles: turn failure spend with its share of turn spend and turn count, successful turn spend, and session failure spend. A table of each failed turn, and a success against failure bar |
 | 7 | Tool calls spending breakdown | `tool_calls` | Recorded tool-call cost by tool name |
 | 8 | Ticket in-progress to failure cost | `ticket_in_progress_to_failure` | Ticket count and total, then each ticket with its turn count and cost |
 
-A table with no rows prints `No rows.` A day with no data still renders all eight sections.
+A table with rows ends with a total row. A table with no rows prints `No rows.` A day with no data still renders all eight sections.
+
+## Report format
+
+The layout is fixed in [`bot/lib/pdf.ts`](bot/lib/pdf.ts) and [`bot/lib/theme.ts`](bot/lib/theme.ts). Every report has the same parts:
+
+- **Cover page.** The report title, the report date written out, and the results for that day: turn spend, session spend, average cost per turn and per session, failure spend, in-progress to failure cost, and the highest spending turn and session. Below that are the top model, category, and team, and a contents list with the page of each section.
+- **Header on every page.** A small SpaceX logo on the left. The report title, the report date, and the business id on the right.
+- **Sections.** The eight sections above, in order. Each has a table and a captioned bar chart.
+- **Footer on every page.** The business id, the report date, the data source, and `Page N of M`.
+
+The committed reports under `examples/` are the reference for this format:
+
+| Example | Report date | What it shows |
+| --- | --- | --- |
+| [`standard-day`](examples/standard-day/report.pdf) | 2026-11-29 | A typical day: 9 turns in 5 sessions |
+| [`high-volume-day`](examples/high-volume-day/report.pdf) | 2026-11-27 | 48 turns in 16 sessions, a table that runs over a page, four-figure totals |
+| [`no-activity-day`](examples/no-activity-day/report.pdf) | 2026-11-28 | No runs: zero totals and empty tables |
+
+Each folder holds `report.pdf`, one `page-N.png` per page, and the `highlights.txt` posted with it. Each date is read from `sample-data/` through the same query scripts the tools run, so `build_daily_report` for that date returns the committed PDF's hash.
+
+Regenerate all three after a change to the renderer, the theme, or the sample data. This needs `pdftoppm`:
+
+```bash
+npm run report:examples
+```
+
+The logo is drawn from vector outlines in [`bot/lib/logo.ts`](bot/lib/logo.ts), so the PDF needs no image file. To use another mark, replace the outlines there.
 
 ## Spend rules
 
@@ -185,7 +213,7 @@ These are applied in [`bot/lib/metrics.ts`](bot/lib/metrics.ts) and [`bot/lib/mo
 - **A failed turn** has `outcome = failure`. **A failed session** has `outcome = failure` on the session row.
 - **A ticket is in-progress to failure** when that UTC day has both a turn with `ticket_status = in_progress` and a turn with `outcome = failure` or `ticket_status = failed`. The cost is every turn on that ticket that day.
 - **Feature and bugfix spend** count only turns whose category is `feature` or `bugfix`.
-- **Money is integer cents.** Each cost is read as a decimal string and rounded half up to cents before any sum, so `1.005` is 101 cents. No floating point is used.
+- **Money is integer cents.** Each cost is read as a decimal string and rounded half up to cents before any sum, so `1.005` is 101 cents. No floating point is used. Dollar amounts print with thousands separators, such as `$1,527.78`.
 - **Averages** have four decimals, rounded half up. **Shares** have one decimal, rounded half up. With zero rows they print `$0.0000` and `0.0%`.
 - **The share in a table** is the share of that table's total, not of turn spend. The failure share is the share of turn spend.
 - **Order** is spend descending, then key ascending. The highest turn and session break ties by id ascending.
@@ -210,7 +238,7 @@ In-progress to failure {ticket_failure_spend} across {ticket_failure_count} tick
 PDF attached.
 ```
 
-For the sample day it is [`examples/finops-highlights.txt`](examples/finops-highlights.txt):
+For the sample day it is [`examples/standard-day/highlights.txt`](examples/standard-day/highlights.txt):
 
 ```text
 FinOps daily · 2026-11-29 UTC · cursor
@@ -316,6 +344,8 @@ One row per agent session.
 
 [`sample-data/seed.sql`](sample-data/seed.sql) is generated from that file plus the schema. It creates both tables and inserts the sample rows. Load it into a scratch database only. The agent never runs it.
 
+[`sample-data/high-volume-day.json`](sample-data/high-volume-day.json) holds a second day, 2026-11-27, for the same business: 48 turns and 16 sessions across six teams and five models. The sample source reads both files. This one is not part of the seed.
+
 ## Remap the schema
 
 Edit `name`, and `ddl` if the type differs, in `schema/assumed-schema.ts`. The SQL in `scripts/query-turns.ts` and `scripts/query-sessions.ts` interpolates those identifiers. Logical aliases such as `cost_usd` stay as they are.
@@ -344,7 +374,7 @@ Every variable is read in [`bot/lib/config.ts`](bot/lib/config.ts). [`.env.examp
 | --- | --- | --- |
 | `FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL` | unset | Read-only Postgres URL. Include `sslmode=require` for Supabase. Required when the source is `supabase` |
 | `FINOPS_ANALYSIS_BOT_BUSINESS_ID` | `cursor` | Business filter on both queries |
-| `FINOPS_ANALYSIS_BOT_DATA_SOURCE` | `supabase` when the URL is set, else `sample` | `sample` reads `sample-data/day.json`. `supabase` queries the database |
+| `FINOPS_ANALYSIS_BOT_DATA_SOURCE` | `supabase` when the URL is set, else `sample` | `sample` reads the JSON files in `sample-data/`. `supabase` queries the database |
 | `FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN` | unset | Bot token, used only to upload the PDF |
 | `FINOPS_ANALYSIS_BOT_SLACK_CHANNEL` | unset | Channel id such as `C0123ABCDEF`. A `#name` is rejected |
 | `FINOPS_ANALYSIS_BOT_DELIVERY` | `slack` when the token and channel are both set, else `file` | `file` stores the PDF and stops. `slack` also posts it |
@@ -447,7 +477,7 @@ npm test
 
 | File | Covers |
 | --- | --- |
-| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
+| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the logo header and footer on every page, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
 | `tests/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, and bad timezone, cron, or channel values are rejected |
 | `tests/readme.test.ts` | This README against the code. See [Keeping this README current](#keeping-this-readme-current) |
 
@@ -465,6 +495,8 @@ npx agent-sdk eval --dir .
 | To change | Edit | Then |
 | --- | --- | --- |
 | Colours, fonts, page size | `theme` in `bot/lib/theme.ts` | Rebuild the samples |
+| The cover, the header, or the footer | `bot/lib/pdf.ts` | Rebuild the samples, update `bot/instructions.md` and [Report format](#report-format) |
+| The header logo | The outlines in `bot/lib/logo.ts` | Same as above |
 | Section title or definition line | `sections` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md` and [Report sections](#report-sections) |
 | Add or reorder a section | `sections` in `bot/lib/theme.ts`, the `switch` in `bot/lib/pdf.ts`, and `DailyReport` in `bot/lib/metrics.ts` if it needs a new figure | Same as above |
 | Slack wording | `templates/slack-highlights.txt` | Rebuild the samples, update the expected text in `tests/report.test.ts` and [Slack message](#slack-message) |
@@ -473,7 +505,7 @@ npx agent-sdk eval --dir .
 | Table or column names | `schema/assumed-schema.ts` | See [Remap the schema](#remap-the-schema) |
 | Posting time | `FINOPS_ANALYSIS_BOT_CRON` | Nothing else |
 
-Rebuild the samples with `npm run report:sample` and commit the three files in `examples/`. `npm test` compares the rendered PDF with the committed one, so a layout change fails until the sample is rebuilt.
+Rebuild the samples with `npm run report:examples` and commit the files in `examples/`. `npm test` compares each rendered PDF with the committed one, so a layout change fails until the samples are rebuilt.
 
 Keep rendering in code. Do not move numbers, charts, or the Slack text into the model prompt.
 
@@ -500,7 +532,7 @@ Errors raised by this project:
 Other things you may see:
 
 - **`Failed to load module: ... (bot/schedules/daily-finops.ts)`**. The schedule reads the config when it loads, so a config error above stops `validate`, `dev`, and `tool call`. Fix the variable named in the message.
-- **`spawnSync pdftoppm ENOENT`** from `npm run report:sample`. Poppler is not installed. The PDF and highlights were already written. Install Poppler, or use the command without `--png` in [Quick start](#quick-start).
+- **`spawnSync pdftoppm ENOENT`** from `npm run report:sample` or `npm run report:examples`. Poppler is not installed. The first PDF and its highlights were already written. Install Poppler, or use the command without `--png` in [Quick start](#quick-start).
 - **`Slack files.completeUploadExternal failed: not_in_channel.`** Invite the bot to the channel. `missing_scope` means the token lacks `files:write`.
 - **A report with zero turns.** No rows matched the business id and the UTC day. Check `FINOPS_ANALYSIS_BOT_BUSINESS_ID`, and that the `source` in the tool result is the one you expect.
 - **`delivered` is `file` when you expected Slack.** The token or channel is unset, or `FINOPS_ANALYSIS_BOT_DELIVERY=file` is set.
@@ -524,10 +556,11 @@ bot/tools/load_session_runs.ts            summary of the day's session rows
 bot/tools/build_daily_report.ts           render and store the PDF and highlights
 bot/tools/post_daily_report.ts            render, store, post to Slack, skip a repeat
 bot/lib/config.ts                         reads and validates the environment
-bot/lib/dates.ts                          UTC day window and the previous-day rule
+bot/lib/dates.ts                          UTC day window, the previous-day rule, date labels
 bot/lib/db.ts                             read-only Postgres client and SQL guard
 bot/lib/hash.ts                           key-sorted JSON and SHA-256
 bot/lib/highlights.ts                     fills the Slack template from the report
+bot/lib/logo.ts                           header logo as vector outlines
 bot/lib/metrics.ts                        computes the DailyReport object
 bot/lib/money.ts                          integer-cent parsing and formatting
 bot/lib/paths.ts                          project root and direct-run check
@@ -535,20 +568,37 @@ bot/lib/pdf.ts                            draws the PDF from the report
 bot/lib/pipeline.ts                       query, compute, render: used by tools and scripts
 bot/lib/rows.ts                           strict parsing of turn and session rows
 bot/lib/run-script.ts                     runs a query script as a child process
-bot/lib/sample.ts                         reads and filters the sample file
+bot/lib/sample.ts                         reads and filters the sample files
 bot/lib/slack.ts                          Slack external file upload
 bot/lib/theme.ts                          page, fonts, colours, and the section list
 bot/lib/tool-env.ts                       forces sample data and file delivery in evals
 evals/evals.config.ts                     eval settings
 evals/smoke.eval.ts                       the tools run in order
-examples/finops-highlights.txt            sample Slack message
-examples/finops-sample-report-page1.png   first page of the sample PDF
-examples/finops-sample-report.pdf         sample PDF
-sample-data/day.json                      one day of sample rows
+examples/high-volume-day/highlights.txt   Slack message for 2026-11-27
+examples/high-volume-day/page-1.png       cover page as an image
+examples/high-volume-day/page-2.png       page 2 as an image
+examples/high-volume-day/page-3.png       page 3 as an image
+examples/high-volume-day/page-4.png       page 4 as an image
+examples/high-volume-day/page-5.png       page 5 as an image
+examples/high-volume-day/report.pdf       reference PDF for a busy day
+examples/no-activity-day/highlights.txt   Slack message for 2026-11-28
+examples/no-activity-day/page-1.png       cover page as an image
+examples/no-activity-day/page-2.png       page 2 as an image
+examples/no-activity-day/page-3.png       page 3 as an image
+examples/no-activity-day/report.pdf       reference PDF for a day with no runs
+examples/standard-day/highlights.txt      Slack message for 2026-11-29
+examples/standard-day/page-1.png          cover page as an image
+examples/standard-day/page-2.png          page 2 as an image
+examples/standard-day/page-3.png          page 3 as an image
+examples/standard-day/page-4.png          page 4 as an image
+examples/standard-day/report.pdf          reference PDF for a typical day
+sample-data/day.json                      sample rows for 2026-11-29
+sample-data/high-volume-day.json          sample rows for 2026-11-27
 sample-data/seed.sql                      generated scratch-database seed
 schema/assumed-schema.ts                  the only physical table and column names
 scripts/query-sessions.ts                 read-only session SQL
 scripts/query-turns.ts                    read-only turn SQL
+scripts/render-examples.ts                rebuilds the three reports in examples/
 scripts/render-seed.ts                    writes sample-data/seed.sql
 scripts/run-report.ts                     builds the report locally, twice, and compares
 templates/slack-highlights.txt            the Slack template
