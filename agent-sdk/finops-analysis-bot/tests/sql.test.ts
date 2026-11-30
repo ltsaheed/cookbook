@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { ident } from "../schema/assumed-schema.js";
 import { assertSelectOnly } from "../bot/lib/db.js";
-import { loadConfig } from "../bot/lib/config.js";
+import { loadConfig, REPORT_CRON_UTC } from "../bot/lib/config.js";
 import { projectRoot } from "../bot/lib/paths.js";
 import { renderSeed } from "../scripts/render-seed.js";
 import { sessionsSelectSql } from "../scripts/query-sessions.js";
@@ -48,10 +48,11 @@ test("seed.sql matches the generator", () => {
   assert.doesNotMatch(committed, /xoxb-|postgres:\/\//);
 });
 
-test("timezone and cron config fail closed", () => {
+test("timezone and Slack config fail closed, and the cron is set only in code", () => {
   assert.equal(loadConfig({ FINOPS_ANALYSIS_BOT_TIMEZONE: "GMT" }).timezone, "UTC");
   assert.throws(() => loadConfig({ FINOPS_ANALYSIS_BOT_TIMEZONE: "America/New_York" }));
-  assert.throws(() => loadConfig({ FINOPS_ANALYSIS_BOT_CRON: "20 * *" }));
+  assert.equal(REPORT_CRON_UTC, "0 20 * * *");
+  assert.equal("cron" in loadConfig({ FINOPS_ANALYSIS_BOT_CRON: "0 6 * * *" }), false);
   assert.throws(() =>
     loadConfig({
       FINOPS_ANALYSIS_BOT_DELIVERY: "slack",

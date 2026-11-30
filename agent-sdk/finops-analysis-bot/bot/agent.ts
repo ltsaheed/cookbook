@@ -1,5 +1,17 @@
 import { defineAgent } from "@grok/agent-sdk";
 
+/**
+ * Postgres is raw TCP. Cursor hosting opens raw TCP only for an exact
+ * `host:port` entry, and a wildcard host cannot carry a port. Before you
+ * deploy against Supabase, add the host and port from
+ * FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL here, for example
+ * "aws-0-eu-west-2.pooler.supabase.com:5432". Sample data needs no entry.
+ */
+const SUPABASE_POSTGRES_EGRESS: string[] = [];
+
+/** The agent has no Slack channel to add these for it, so they are listed here. */
+const SLACK_UPLOAD_EGRESS = ["slack.com", "files.slack.com"];
+
 export default defineAgent({
   name: "finops-analysis-bot",
   description:
@@ -12,7 +24,7 @@ export default defineAgent({
     ],
   },
   hosting: {
-    egressDomains: ["*.supabase.co", "*.pooler.supabase.com", "slack.com", "files.slack.com"],
+    egressDomains: [...SUPABASE_POSTGRES_EGRESS, ...SLACK_UPLOAD_EGRESS],
     secretNames: [
       "FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL",
       "FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN",
