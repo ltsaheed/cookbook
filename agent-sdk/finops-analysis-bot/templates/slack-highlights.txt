@@ -1,0 +1,9 @@
+FinOps daily · {report_date} UTC · {business_id}
+Turns {turn_count} · sessions {session_count}
+Turn spend {turn_spend} · avg turn {avg_turn_cost} · avg session {avg_session_cost}
+Highest turn {highest_turn_id} {highest_turn_cost} ({highest_turn_model})
+Highest session {highest_session_id} {highest_session_cost}
+Turn failures {failure_spend} ({failure_share} of turn spend)
+Top team {top_team} {top_team_cost}
+In-progress to failure {ticket_failure_spend} across {ticket_failure_count} tickets
+PDF attached.
