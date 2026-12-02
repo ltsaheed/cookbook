@@ -1,7 +1,11 @@
 export const theme = {
-  title: "Cursor FinOps Daily Report",
+  title: "Grok Build FinOps Daily Report",
   coverEyebrow: "DAILY REPORT",
-  coverTitle: "Cursor FinOps",
+  coverTitle: "Grok Build FinOps",
+  /** Document title in the PDF properties and title of the Slack file. The report date follows it. */
+  documentTitle: "Grok Build FinOps daily",
+  /** Stem of the Slack file name. The report date and ".pdf" follow it. */
+  fileStem: "grok-build-finops",
   page: { width: 595, height: 842, margin: 48, contentTop: 66, bottomLimit: 780 },
   header: { logoWidth: 78, logoTop: 28, ruleY: 50 },
   footer: { ruleY: 796, textY: 806 },
@@ -68,3 +72,16 @@ export const sections = [
 ] as const;
 
 export type SectionId = (typeof sections)[number]["id"];
+
+/**
+ * The name the report prints for a business id. The id itself is what the
+ * rows are filtered by and what files and stored keys are named after, so
+ * it does not change. An id with no entry here prints as it is.
+ */
+const businessLabels: Readonly<Record<string, string>> = {
+  cursor: "Grok Build",
+};
+
+export function businessLabel(businessId: string): string {
+  return Object.hasOwn(businessLabels, businessId) ? (businessLabels[businessId] ?? businessId) : businessId;
+}

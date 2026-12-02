@@ -5,15 +5,94 @@ import { longUtcDate, minuteLabel, reportInstant } from "./dates.js";
 import { drawLogo } from "./logo.js";
 import { formatCount, formatShare, formatUsd } from "./money.js";
 import type { DailyReport, MoneyRow } from "./metrics.js";
-import { sections, theme, type SectionId } from "./theme.js";
+import { businessLabel, sections, theme, type SectionId } from "./theme.js";
+
+export type MarkRole =
+  | "cover_band"
+  | "cover_rule"
+  | "cover_text"
+  | "cover_fact_label"
+  | "cover_fact_value"
+  | "cover_heading"
+  | "cover_note"
+  | "contents_title"
+  | "contents_number"
+  | "contents_label"
+  | "contents_page"
+  | "contents_rule"
+  | "page_title"
+  | "page_meta"
+  | "page_rule"
+  | "footer_rule"
+  | "footer_source"
+  | "footer_page"
+  | "section_eyebrow"
+  | "section_title"
+  | "section_definition"
+  | "tile_box"
+  | "tile_accent"
+  | "tile_label"
+  | "tile_value"
+  | "tile_note"
+  | "note"
+  | "table_head"
+  | "table_head_rule"
+  | "table_cell"
+  | "table_row_rule"
+  | "table_total_band"
+  | "table_total"
+  | "table_empty"
+  | "bar_caption"
+  | "bar_label"
+  | "bar_track"
+  | "bar"
+  | "bar_value";
+
+/** A report section, the cover, or "page" for the header and footer on every page. */
+export type MarkSection = SectionId | "cover" | "page";
+
+type Align = "left" | "right";
+
+type MarkBase = {
+  role: MarkRole;
+  section: MarkSection;
+  /** Zero-based page index. */
+  page: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color: string;
+  /** Row index within the table, the tiles, or the bar chart. */
+  row?: number;
+  column?: number;
+};
+
+export type TextMark = MarkBase & {
+  kind: "text";
+  /** The string as drawn, after it was cut to its box. */
+  value: string;
+  font: string;
+  size: number;
+  align: Align;
+  tracking: number;
+};
+
+export type RectMark = MarkBase & { kind: "rect" };
+
+export type LayoutMark = TextMark | RectMark;
 
 export type RenderedPdf = {
   pdf: Buffer;
   lines: string[];
   pageCount: number;
+  /**
+   * Every rectangle and string drawn, in draw order, apart from the logo
+   * outlines. Each is recorded where its draw call is made, so evals can
+   * check the design without parsing glyphs.
+   */
+  marks: LayoutMark[];
 };
-
-type Align = "left" | "right";
 
 type Paint = {
   size: number;
@@ -22,7 +101,14 @@ type Paint = {
   width: number;
   align?: Align;
   tracking?: number;
+  /** A number. When it is too wide it is set smaller, never cut, so no amount loses digits. */
+  figure?: boolean;
+  role: MarkRole;
+  row?: number;
+  column?: number;
 };
+
+type Box = { x: number; y: number; width: number; height: number };
 
 type Column = {
   label: string;
@@ -43,9 +129,18 @@ type State = {
   doc: PDFKit.PDFDocument;
   report: DailyReport;
   y: number;
+  page: number;
+  section: MarkSection;
   lines: string[];
+  marks: LayoutMark[];
   sectionPages: Map<SectionId, number>;
 };
+
+/** Helvetica is a standard PDF font. It draws printable ASCII and Latin-1 only. */
+const UNDRAWABLE = /[^\x20-\x7E\xA0-\xFF]/gu;
+const MIN_FIGURE_SIZE = 5;
+/** Helvetica's ascender as a share of the font size. Keeps a smaller figure on its row's baseline. */
+const ASCENT = 0.718;
 
 const LEFT = theme.page.margin;
 const WIDTH = theme.page.width - theme.page.margin * 2;
@@ -76,6 +171,7 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
   return new Promise((resolve, reject) => {
     const fixed = reportInstant(report.reportDate);
     const lines: string[] = [];
+    const marks: LayoutMark[] = [];
     const doc = new PDFDocument({
       size: [theme.page.width, theme.page.height],
       margin: theme.page.margin,
@@ -83,9 +179,9 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
       bufferPages: true,
       pdfVersion: "1.3",
       info: {
-        Title: `Cursor FinOps daily ${report.reportDate}`,
+        Title: `${theme.documentTitle} ${report.reportDate}`,
         Author: "finops-analysis-bot",
-        Subject: `${report.businessId} ${report.reportDate}`,
+        Subject: `${businessLabel(report.businessId)} ${report.reportDate}`,
         Creator: "finops-analysis-bot",
         Producer: "finops-analysis-bot",
         CreationDate: fixed,
@@ -99,9 +195,9 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
     });
     doc.on("error", reject);
     doc.on("end", () => {
-      resolve({ pdf: Buffer.concat(chunks), lines, pageCount });
+      resolve({ pdf: Buffer.concat(chunks), lines, pageCount, marks });
     });
-    const state: State = { doc, report, y: 0, lines, sectionPages: new Map() };
+    const state: State = { doc, report, y: 0, page: 0, section: "cover", lines, marks, sectionPages: new Map() };
     drawCover(state);
     addContentPage(state);
     sections.forEach((section, index) => {
@@ -113,21 +209,59 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
   });
 }
 
+/** Draws one line of text. A character Helvetica cannot draw becomes "?". */
 function paint(state: State, value: string, x: number, y: number, options: Paint): void {
   const { doc } = state;
   const saved = doc.y;
   const tracking = options.tracking ?? 0;
+  const align = options.align ?? "left";
+  const drawable = value.replace(UNDRAWABLE, "?");
   doc.font(options.font).fontSize(options.size).fillColor(options.color);
-  const text = fit(doc, value, options.width, tracking);
-  doc.text(text, x, y, {
+  const size = options.figure ? figureSize(doc, drawable, options.size, options.width, tracking) : options.size;
+  const top = y + (options.size - size) * ASCENT;
+  const text = fit(doc, drawable, options.width, tracking);
+  doc.text(text, x, top, {
     width: options.width,
-    height: options.size + 4,
-    align: options.align ?? "left",
+    height: size + 4,
+    align,
     lineBreak: false,
     characterSpacing: tracking,
   });
   doc.y = saved;
   state.lines.push(text);
+  state.marks.push({
+    kind: "text",
+    role: options.role,
+    section: state.section,
+    page: state.page,
+    x,
+    y: top,
+    width: options.width,
+    height: size + 4,
+    color: options.color,
+    row: options.row,
+    column: options.column,
+    value: text,
+    font: options.font,
+    size,
+    align,
+    tracking,
+  });
+}
+
+/** The largest size, from `size` down, at which the figure fits. Leaves that size set on `doc`. */
+function figureSize(doc: PDFKit.PDFDocument, value: string, size: number, width: number, tracking: number): number {
+  let next = size;
+  while (next > MIN_FIGURE_SIZE && doc.widthOfString(value, { characterSpacing: tracking }) > width) {
+    next -= 0.5;
+    doc.fontSize(next);
+  }
+  return next;
+}
+
+function fill(state: State, box: Box, color: string, role: MarkRole, row?: number): void {
+  state.doc.rect(box.x, box.y, box.width, box.height).fill(color);
+  state.marks.push({ kind: "rect", role, section: state.section, page: state.page, ...box, color, row });
 }
 
 /** Shortens a value that would overrun its box. Uses the font already set on `doc`. */
@@ -151,11 +285,29 @@ function paragraph(state: State, value: string, color: string): void {
   doc.text(value, LEFT, state.y, { width: WIDTH });
   doc.y = saved;
   state.lines.push(value);
+  state.marks.push({
+    kind: "text",
+    role: "section_definition",
+    section: state.section,
+    page: state.page,
+    x: LEFT,
+    y: state.y,
+    width: WIDTH,
+    height: Math.ceil(height),
+    color,
+    value,
+    font: theme.font.regular,
+    size: 8,
+    align: "left",
+    tracking: 0,
+  });
   state.y += Math.ceil(height);
 }
 
 function drawPageHeader(state: State, onCover: boolean): void {
   const { doc, report } = state;
+  const section = state.section;
+  state.section = "page";
   drawLogo(doc, LEFT, theme.header.logoTop, theme.header.logoWidth, {
     wordmark: onCover ? theme.color.white : theme.color.accent,
     swoosh: onCover ? theme.color.coverMuted : theme.color.logoSwoosh,
@@ -166,21 +318,25 @@ function drawPageHeader(state: State, onCover: boolean): void {
     color: onCover ? theme.color.white : theme.color.ink,
     width: WIDTH - 200,
     align: "right",
+    role: "page_title",
   });
-  paint(state, `${report.reportDate} UTC  |  ${report.businessId}`, LEFT + 200, 36, {
+  paint(state, `${report.reportDate} UTC  |  ${businessLabel(report.businessId)}`, LEFT + 200, 36, {
     size: 7.5,
     font: theme.font.regular,
     color: onCover ? theme.color.coverMuted : theme.color.muted,
     width: WIDTH - 200,
     align: "right",
+    role: "page_meta",
   });
   if (!onCover) {
-    doc.rect(LEFT, theme.header.ruleY, WIDTH, 0.75).fill(theme.color.rule);
+    fill(state, { x: LEFT, y: theme.header.ruleY, width: WIDTH, height: 0.75 }, theme.color.rule, "page_rule");
   }
+  state.section = section;
 }
 
 function addContentPage(state: State): void {
   state.doc.addPage();
+  state.page += 1;
   drawPageHeader(state, false);
   state.y = theme.page.contentTop;
 }
@@ -192,60 +348,74 @@ function ensure(state: State, height: number): void {
 }
 
 function drawCover(state: State): void {
-  const { doc, report } = state;
-  doc.rect(0, 0, theme.page.width, theme.cover.bandHeight).fill(theme.color.coverBand);
+  const { report } = state;
+  state.section = "cover";
+  fill(
+    state,
+    { x: 0, y: 0, width: theme.page.width, height: theme.cover.bandHeight },
+    theme.color.coverBand,
+    "cover_band",
+  );
   drawPageHeader(state, true);
-  doc.rect(LEFT, 122, 28, 2).fill(theme.color.white);
+  fill(state, { x: LEFT, y: 122, width: 28, height: 2 }, theme.color.white, "cover_rule");
   paint(state, theme.coverEyebrow, LEFT, 136, {
     size: 8,
     font: theme.font.bold,
     color: theme.color.coverMuted,
     width: WIDTH,
     tracking: 0.6,
+    role: "cover_text",
   });
   paint(state, theme.coverTitle, LEFT, 150, {
     size: 32,
     font: theme.font.bold,
     color: theme.color.white,
     width: WIDTH,
+    role: "cover_text",
   });
   paint(state, longUtcDate(report.reportDate), LEFT, 194, {
     size: 15,
     font: theme.font.regular,
     color: theme.color.white,
     width: WIDTH,
+    role: "cover_text",
   });
   paint(state, "Reporting window 00:00 to 24:00 UTC", LEFT, 218, {
     size: 9,
     font: theme.font.regular,
     color: theme.color.coverMuted,
     width: WIDTH,
+    role: "cover_text",
   });
 
   const facts: [string, string, number][] = [
     ["REPORT DATE", report.reportDate, 100],
-    ["BUSINESS", report.businessId, 100],
+    ["BUSINESS", businessLabel(report.businessId), 100],
     ["DATA SOURCE", sourceLabel(report.source), 100],
     ["WINDOW (UTC)", `${minuteLabel(report.windowStart)} to ${minuteLabel(report.windowEnd)}`, 199],
   ];
   let x = LEFT;
-  for (const [label, value, width] of facts) {
+  for (const [index, [label, value, width]] of facts.entries()) {
     paint(state, label, x, 292, {
       size: 7,
       font: theme.font.bold,
       color: theme.color.muted,
       width: width - 8,
       tracking: 0.5,
+      role: "cover_fact_label",
+      row: index,
     });
     paint(state, value, x, 304, {
       size: 10,
       font: theme.font.bold,
       color: theme.color.ink,
       width: width - 8,
+      role: "cover_fact_value",
+      row: index,
     });
     x += width;
   }
-  doc.rect(LEFT, 326, WIDTH, 0.75).fill(theme.color.rule);
+  fill(state, { x: LEFT, y: 326, width: WIDTH, height: 0.75 }, theme.color.rule, "cover_rule");
 
   state.y = 346;
   coverHeading(
@@ -285,12 +455,14 @@ function coverHeading(state: State, title: string, note: string): void {
     font: theme.font.bold,
     color: theme.color.ink,
     width: WIDTH,
+    role: "cover_heading",
   });
   paint(state, note, LEFT, state.y + 18, {
     size: 8,
     font: theme.font.regular,
     color: theme.color.muted,
     width: WIDTH,
+    role: "cover_note",
   });
   state.y += 38;
 }
@@ -333,11 +505,14 @@ function coverTiles(report: DailyReport): Tile[] {
 /** Drawn last, on page 1, once each section's page is known. */
 function drawContents(state: State): void {
   state.doc.switchToPage(0);
+  state.page = 0;
+  state.section = "cover";
   paint(state, "Contents", LEFT, 672, {
     size: 13,
     font: theme.font.bold,
     color: theme.color.ink,
     width: WIDTH,
+    role: "contents_title",
   });
   const perColumn = Math.ceil(sections.length / 2);
   const columnWidth = (WIDTH - 24) / 2;
@@ -349,12 +524,16 @@ function drawContents(state: State): void {
       font: theme.font.bold,
       color: theme.color.accent,
       width: 18,
+      role: "contents_number",
+      row: index,
     });
     paint(state, section.title, x + 20, y, {
       size: 9,
       font: theme.font.regular,
       color: theme.color.ink,
       width: columnWidth - 60,
+      role: "contents_label",
+      row: index,
     });
     paint(state, String(state.sectionPages.get(section.id) ?? 0), x + columnWidth - 36, y, {
       size: 9,
@@ -362,8 +541,10 @@ function drawContents(state: State): void {
       color: theme.color.muted,
       width: 36,
       align: "right",
+      role: "contents_page",
+      row: index,
     });
-    state.doc.rect(x, y + 13, columnWidth, 0.5).fill(theme.color.rule);
+    fill(state, { x, y: y + 13, width: columnWidth, height: 0.5 }, theme.color.rule, "contents_rule", index);
   });
 }
 
@@ -379,6 +560,7 @@ function heading(state: State, index: number, title: string, definition: string,
     color: theme.color.accent,
     width: WIDTH,
     tracking: 1,
+    role: "section_eyebrow",
   });
   state.y += 11;
   paint(state, title, LEFT, state.y, {
@@ -386,6 +568,7 @@ function heading(state: State, index: number, title: string, definition: string,
     font: theme.font.bold,
     color: theme.color.ink,
     width: WIDTH,
+    role: "section_title",
   });
   state.y += 18;
   paragraph(state, definition, theme.color.muted);
@@ -397,7 +580,7 @@ function cells(
   columns: readonly Column[],
   values: readonly string[],
   y: number,
-  style: Pick<Paint, "size" | "font" | "color" | "tracking">,
+  style: Pick<Paint, "size" | "font" | "color" | "tracking" | "role" | "row">,
 ): void {
   let x = LEFT;
   columns.forEach((column, index) => {
@@ -405,6 +588,8 @@ function cells(
       ...style,
       width: column.width - CELL_PAD * 2,
       align: column.align,
+      figure: column.align === "right",
+      column: index,
     });
     x += column.width;
   });
@@ -416,17 +601,16 @@ function table(
   rows: readonly (readonly string[])[],
   total?: readonly string[],
 ): void {
-  const { doc } = state;
   const head = (): void => {
     cells(
       state,
       columns,
       columns.map((column) => column.label.toUpperCase()),
       state.y + 6,
-      { size: 7, font: theme.font.bold, color: theme.color.muted, tracking: 0.5 },
+      { size: 7, font: theme.font.bold, color: theme.color.muted, tracking: 0.5, role: "table_head" },
     );
     state.y += HEAD_HEIGHT;
-    doc.rect(LEFT, state.y - 0.75, WIDTH, 0.75).fill(theme.color.ink);
+    fill(state, { x: LEFT, y: state.y - 0.75, width: WIDTH, height: 0.75 }, theme.color.ink, "table_head_rule");
   };
   ensure(state, HEAD_HEIGHT + ROW_HEIGHT);
   head();
@@ -436,6 +620,7 @@ function table(
       font: theme.font.regular,
       color: theme.color.muted,
       width: WIDTH - CELL_PAD * 2,
+      role: "table_empty",
     });
     state.y += ROW_HEIGHT + 10;
     return;
@@ -446,23 +631,33 @@ function table(
       head();
     }
   };
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     nextRow();
-    cells(state, columns, row, state.y + 5, { size: 8, font: theme.font.regular, color: theme.color.ink });
+    cells(state, columns, row, state.y + 5, {
+      size: 8,
+      font: theme.font.regular,
+      color: theme.color.ink,
+      role: "table_cell",
+      row: index,
+    });
     state.y += ROW_HEIGHT;
-    doc.rect(LEFT, state.y - 0.5, WIDTH, 0.5).fill(theme.color.rule);
+    fill(state, { x: LEFT, y: state.y - 0.5, width: WIDTH, height: 0.5 }, theme.color.rule, "table_row_rule", index);
   }
   if (total) {
     nextRow();
-    doc.rect(LEFT, state.y, WIDTH, ROW_HEIGHT).fill(theme.color.band);
-    cells(state, columns, total, state.y + 5, { size: 8, font: theme.font.bold, color: theme.color.ink });
+    fill(state, { x: LEFT, y: state.y, width: WIDTH, height: ROW_HEIGHT }, theme.color.band, "table_total_band");
+    cells(state, columns, total, state.y + 5, {
+      size: 8,
+      font: theme.font.bold,
+      color: theme.color.ink,
+      role: "table_total",
+    });
     state.y += ROW_HEIGHT;
   }
   state.y += 10;
 }
 
 function tiles(state: State, items: readonly Tile[], perRow: number, compact: boolean): void {
-  const { doc } = state;
   const width = (WIDTH - TILE_GAP * (perRow - 1)) / perRow;
   const height = compact ? 48 : 62;
   const rowCount = Math.ceil(items.length / perRow);
@@ -470,25 +665,38 @@ function tiles(state: State, items: readonly Tile[], perRow: number, compact: bo
   items.forEach((item, index) => {
     const x = LEFT + (index % perRow) * (width + TILE_GAP);
     const y = state.y + Math.floor(index / perRow) * (height + TILE_GAP);
-    doc.rect(x, y, width, height).fill(theme.color.band);
-    doc.rect(x, y, width, 2).fill(item.tone === "danger" ? theme.color.danger : theme.color.accent);
+    fill(state, { x, y, width, height }, theme.color.band, "tile_box", index);
+    fill(
+      state,
+      { x, y, width, height: 2 },
+      item.tone === "danger" ? theme.color.danger : theme.color.accent,
+      "tile_accent",
+      index,
+    );
     paint(state, item.label, x + 10, y + (compact ? 9 : 11), {
       size: 7,
       font: theme.font.regular,
       color: theme.color.muted,
       width: width - 20,
+      role: "tile_label",
+      row: index,
     });
     paint(state, item.value, x + 10, y + (compact ? 20 : 24), {
       size: compact ? 11 : 15,
       font: theme.font.bold,
       color: theme.color.ink,
       width: width - 20,
+      figure: true,
+      role: "tile_value",
+      row: index,
     });
     paint(state, item.note, x + 10, y + (compact ? 35 : 45), {
       size: 7,
       font: theme.font.regular,
       color: theme.color.muted,
       width: width - 20,
+      role: "tile_note",
+      row: index,
     });
   });
   state.y += rowCount * (height + TILE_GAP) + 4;
@@ -510,9 +718,10 @@ function bars(state: State, caption: string, rows: readonly Bar[]): void {
     color: theme.color.muted,
     width: WIDTH - CELL_PAD * 2,
     tracking: 0.5,
+    role: "bar_caption",
   });
   state.y += BAR_CAPTION;
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     ensure(state, BAR_ROW);
     const barWidth = row.cents <= 0 ? 0 : Math.max(1, Math.round((row.cents / max) * trackWidth));
     paint(state, row.key, LEFT + CELL_PAD, state.y, {
@@ -520,10 +729,18 @@ function bars(state: State, caption: string, rows: readonly Bar[]): void {
       font: theme.font.regular,
       color: theme.color.ink,
       width: 128,
+      role: "bar_label",
+      row: index,
     });
-    state.doc.rect(trackX, state.y + 0.5, trackWidth, 7).fill(theme.color.band);
+    fill(state, { x: trackX, y: state.y + 0.5, width: trackWidth, height: 7 }, theme.color.band, "bar_track", index);
     if (barWidth > 0) {
-      state.doc.rect(trackX, state.y + 0.5, barWidth, 7).fill(row.color ?? theme.color.accent);
+      fill(
+        state,
+        { x: trackX, y: state.y + 0.5, width: barWidth, height: 7 },
+        row.color ?? theme.color.accent,
+        "bar",
+        index,
+      );
     }
     paint(state, formatUsd(row.cents), trackX + trackWidth + 8, state.y, {
       size: 8,
@@ -531,6 +748,9 @@ function bars(state: State, caption: string, rows: readonly Bar[]): void {
       color: theme.color.ink,
       width: WIDTH - 140 - trackWidth - 8 - CELL_PAD,
       align: "right",
+      figure: true,
+      role: "bar_value",
+      row: index,
     });
     state.y += BAR_ROW;
   }
@@ -555,6 +775,7 @@ function drawSection(state: State, id: SectionId, index: number): void {
     return;
   }
   const opening = id === "model_spend" || id === "expenditure_on_failures" ? TILES_OPENING : TABLE_OPENING;
+  state.section = id;
   heading(state, index, section.title, section.definition, opening);
   state.sectionPages.set(id, state.doc.bufferedPageRange().count);
   const { report } = state;
@@ -694,7 +915,7 @@ function drawTickets(state: State, report: DailyReport): void {
     `${countOf(report.ticketFailureCount, "ticket")}, ${formatUsd(report.ticketFailureSpendCents)} in total.`,
     LEFT,
     state.y,
-    { size: 8, font: theme.font.bold, color: theme.color.ink, width: WIDTH },
+    { size: 8, font: theme.font.bold, color: theme.color.ink, width: WIDTH, role: "note" },
   );
   state.y += 16;
   table(
@@ -723,17 +944,20 @@ function drawTickets(state: State, report: DailyReport): void {
 function stampFooters(state: State): number {
   const { doc, report } = state;
   const range = doc.bufferedPageRange();
-  const left = `${report.businessId}  |  ${report.reportDate} UTC  |  Source: ${sourceLabel(report.source)}`;
+  const left = `${businessLabel(report.businessId)}  |  ${report.reportDate} UTC  |  Source: ${sourceLabel(report.source)}`;
+  state.section = "page";
   for (let index = 0; index < range.count; index += 1) {
     doc.switchToPage(index);
+    state.page = index;
     const bottom = doc.page.margins.bottom;
     doc.page.margins.bottom = 0;
-    doc.rect(LEFT, theme.footer.ruleY, WIDTH, 0.75).fill(theme.color.rule);
+    fill(state, { x: LEFT, y: theme.footer.ruleY, width: WIDTH, height: 0.75 }, theme.color.rule, "footer_rule");
     paint(state, left, LEFT, theme.footer.textY, {
       size: 7.5,
       font: theme.font.regular,
       color: theme.color.muted,
       width: WIDTH - 100,
+      role: "footer_source",
     });
     paint(state, `Page ${index + 1} of ${range.count}`, LEFT + WIDTH - 90, theme.footer.textY, {
       size: 7.5,
@@ -741,6 +965,7 @@ function stampFooters(state: State): number {
       color: theme.color.muted,
       width: 90,
       align: "right",
+      role: "footer_page",
     });
     doc.page.margins.bottom = bottom;
   }

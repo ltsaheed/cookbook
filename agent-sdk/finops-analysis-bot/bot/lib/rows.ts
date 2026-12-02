@@ -85,6 +85,33 @@ function requiredInt(record: Record<string, unknown>, key: string, label: string
   return value;
 }
 
+/** Token and turn counts. A negative count would lower a chart total. */
+function requiredCount(record: Record<string, unknown>, key: string, label: string): number {
+  const value = requiredInt(record, key, label);
+  if (value < 0) {
+    throw new Error(`${label}.${key} must not be negative. Got ${value}`);
+  }
+  return value;
+}
+
+/**
+ * A cost as the decimal string and as integer cents. A negative cost is
+ * refused: it would draw no bar and push the other shares over 100%.
+ */
+function requiredCost(record: Record<string, unknown>, key: string, label: string): { text: string; cents: number } {
+  const text = requiredString(record, key, label);
+  let cents: number;
+  try {
+    cents = decimalToCents(text);
+  } catch (error) {
+    throw new Error(`${label}.${key}: ${error instanceof Error ? error.message : "invalid USD amount"}`);
+  }
+  if (text.startsWith("-")) {
+    throw new Error(`${label}.${key} must not be negative. Got ${text}`);
+  }
+  return { text, cents };
+}
+
 function oneOf<T extends string>(value: string, allowed: readonly T[], label: string): T {
   if (!(allowed as readonly string[]).includes(value)) {
     throw new Error(`${label} must be one of ${allowed.join(", ")}. Got ${value}`);
@@ -95,13 +122,13 @@ function oneOf<T extends string>(value: string, allowed: readonly T[], label: st
 function parseToolCall(value: unknown, label: string): ToolCall {
   const record = asRecord(value, label);
   const name = requiredString(record, "name", label);
-  const costUsd = requiredString(record, "cost_usd", label);
+  const cost = requiredCost(record, "cost_usd", label);
   const outcome = oneOf(requiredString(record, "outcome", label), toolOutcomeValues, `${label}.outcome`);
   return {
     name,
-    cost_usd: costUsd,
+    cost_usd: cost.text,
     outcome,
-    cents: decimalToCents(costUsd),
+    cents: cost.cents,
   };
 }
 
@@ -140,17 +167,17 @@ export function parseTurn(value: unknown): TurnRow {
   if ((ticketId === null) !== (ticketStatusRaw === null)) {
     throw new Error(`${label} ticket_id and ticket_status must both be set or both be null`);
   }
-  const costUsd = requiredString(record, "cost_usd", label);
+  const cost = requiredCost(record, "cost_usd", label);
   return {
     turn_id: turnId,
     session_id: requiredString(record, "session_id", label),
     business_id: requiredString(record, "business_id", label),
     started_at: requiredString(record, "started_at", label),
     model: requiredString(record, "model", label),
-    input_tokens: requiredInt(record, "input_tokens", label),
-    output_tokens: requiredInt(record, "output_tokens", label),
-    cost_usd: costUsd,
-    cents: decimalToCents(costUsd),
+    input_tokens: requiredCount(record, "input_tokens", label),
+    output_tokens: requiredCount(record, "output_tokens", label),
+    cost_usd: cost.text,
+    cents: cost.cents,
     team: requiredString(record, "team", label),
     category,
     feature_key: featureKey,
@@ -171,17 +198,17 @@ export function parseSession(value: unknown): SessionRow {
   if ((ticketId === null) !== (ticketStatusRaw === null)) {
     throw new Error(`${label} ticket_id and ticket_status must both be set or both be null`);
   }
-  const costUsd = requiredString(record, "cost_usd", label);
+  const cost = requiredCost(record, "cost_usd", label);
   return {
     session_id: sessionId,
     business_id: requiredString(record, "business_id", label),
     started_at: requiredString(record, "started_at", label),
     model: requiredString(record, "model", label),
-    cost_usd: costUsd,
-    cents: decimalToCents(costUsd),
+    cost_usd: cost.text,
+    cents: cost.cents,
     team: requiredString(record, "team", label),
     outcome: oneOf(requiredString(record, "outcome", label), outcomeValues, `${label}.outcome`),
-    turn_count: requiredInt(record, "turn_count", label),
+    turn_count: requiredCount(record, "turn_count", label),
     ticket_id: ticketId,
     ticket_status: ticketStatusRaw === null ? null : oneOf(ticketStatusRaw, ticketStatusValues, `${label}.ticket_status`),
   };

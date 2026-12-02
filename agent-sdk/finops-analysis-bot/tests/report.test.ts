@@ -12,7 +12,7 @@ import { renderPdf } from "../bot/lib/pdf.js";
 import { parseSession, parseTurn } from "../bot/lib/rows.js";
 import { readSampleFile } from "../bot/lib/sample.js";
 import { postReportToSlack } from "../bot/lib/slack.js";
-import { sections, theme } from "../bot/lib/theme.js";
+import { businessLabel, sections, theme } from "../bot/lib/theme.js";
 import { exampleDirectory, exampleEnv, exampleReports } from "../scripts/render-examples.js";
 
 const sampleEnv: NodeJS.ProcessEnv = {
@@ -23,7 +23,7 @@ const sampleEnv: NodeJS.ProcessEnv = {
 };
 
 const HIGHLIGHTS = [
-  "FinOps daily · 2026-11-29 UTC · cursor",
+  "FinOps daily · 2026-11-29 UTC · Grok Build",
   "Turns 9 · sessions 5",
   "Turn spend $22.15 · avg turn $2.4611 · avg session $4.4300",
   "Highest turn turn_0004 $6.50 (grok-4.7)",
@@ -128,6 +128,33 @@ test("the cover leads with the day's results and lists every section", async () 
   }
 });
 
+test("the report prints Grok Build for the sample business and never the id or the old name", async () => {
+  const report = sampleReport();
+  assert.equal(report.businessId, "cursor");
+  assert.equal(businessLabel("cursor"), "Grok Build");
+  assert.equal(businessLabel("another-business"), "another-business");
+  assert.equal(theme.title, "Grok Build FinOps Daily Report");
+  assert.equal(theme.coverTitle, "Grok Build FinOps");
+  const rendered = await renderPdf(report);
+  for (const expected of [
+    "Grok Build FinOps",
+    "Grok Build FinOps Daily Report",
+    "2026-11-29 UTC  |  Grok Build",
+    "Grok Build  |  2026-11-29 UTC  |  Source: Sample data",
+  ]) {
+    assert.ok(rendered.lines.includes(expected), expected);
+  }
+  assert.deepEqual(
+    rendered.lines.filter((line) => /cursor/i.test(line)),
+    [],
+  );
+  const source = rendered.pdf.toString("latin1");
+  assert.ok(source.includes("(Grok Build FinOps daily 2026-11-29)"));
+  assert.ok(source.includes("(Grok Build 2026-11-29)"));
+  assert.doesNotMatch(source, /cursor/i);
+  assert.doesNotMatch(renderHighlights(report), /cursor/i);
+});
+
 test("every page has the logo header and a numbered footer", async () => {
   const rendered = await renderPdf(sampleReport());
   assert.equal(rendered.pageCount, 4);
@@ -214,8 +241,8 @@ test("Slack post sends the PDF bytes and the highlights template", async () => {
   const posted = await postReportToSlack({
     token: "xoxb-test",
     channel: "C0123ABCDEF",
-    filename: "cursor-finops-2026-11-29.pdf",
-    title: "Cursor FinOps daily 2026-11-29",
+    filename: "grok-build-finops-2026-11-29.pdf",
+    title: "Grok Build FinOps daily 2026-11-29",
     pdf,
     comment: HIGHLIGHTS,
     fetchFn,

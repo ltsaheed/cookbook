@@ -59,6 +59,7 @@ same change as the code. Do not leave it for a follow-up.
 - `examples/<slug>/` holds the reference reports: `report.pdf`, one `page-N.png` per page, and `highlights.txt`. Look at the PNGs before changing `bot/lib/pdf.ts`, `bot/lib/theme.ts`, or `bot/lib/logo.ts`.
 - Page 1 stays the cover with the day's results. Every page keeps the logo header and the numbered footer.
 - After a renderer, theme, or sample-data change, run `npm run report:examples` (needs `pdftoppm`) and commit the output. `npm test` compares the committed PDFs with a fresh render.
+- `evals/report-design/` grades the cover, tables, charts, and tiles from the `marks` that `renderPdf` returns. Draw through `paint` and `fill` in `bot/lib/pdf.ts` so every string and rectangle is recorded. After a design change, update the contract at the top of `evals/report-design/checks.ts` and run `npm run eval:design`.
 
 ## Pointers
 

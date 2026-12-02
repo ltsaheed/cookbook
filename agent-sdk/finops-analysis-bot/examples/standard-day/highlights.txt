@@ -1,4 +1,4 @@
-FinOps daily · 2026-11-29 UTC · cursor
+FinOps daily · 2026-11-29 UTC · Grok Build
 Turns 9 · sessions 5
 Turn spend $22.15 · avg turn $2.4611 · avg session $4.4300
 Highest turn turn_0004 $6.50 (grok-4.7)

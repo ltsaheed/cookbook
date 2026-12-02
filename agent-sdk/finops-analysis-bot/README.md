@@ -181,10 +181,14 @@ A table with rows ends with a total row. A table with no rows prints `No rows.` 
 
 The layout is fixed in [`bot/lib/pdf.ts`](bot/lib/pdf.ts) and [`bot/lib/theme.ts`](bot/lib/theme.ts). Every report has the same parts:
 
-- **Cover page.** The report title, the report date written out, and the results for that day: turn spend, session spend, average cost per turn and per session, failure spend, in-progress to failure cost, and the highest spending turn and session. Below that are the top model, category, and team, and a contents list with the page of each section.
-- **Header on every page.** A small SpaceX logo on the left. The report title, the report date, and the business id on the right.
+- **Cover page.** The report title, `Grok Build FinOps`, the report date written out, and the results for that day: turn spend, session spend, average cost per turn and per session, failure spend, in-progress to failure cost, and the highest spending turn and session. Below that are the top model, category, and team, and a contents list with the page of each section.
+- **Header on every page.** A small SpaceX logo on the left. The report title, `Grok Build FinOps Daily Report`, the report date, and the business name on the right.
 - **Sections.** The eight sections above, in order. Each has a table and a captioned bar chart.
-- **Footer on every page.** The business id, the report date, the data source, and `Page N of M`.
+- **Footer on every page.** The business name, the report date, the data source, and `Page N of M`.
+
+The report prints a business by name, not by id. `businessLabel` in [`bot/lib/theme.ts`](bot/lib/theme.ts) maps the id `cursor` to `Grok Build`, in the PDF and in the Slack message. An id with no entry there prints as it is. The id still filters the rows and names the stored files, so `FINOPS_ANALYSIS_BOT_BUSINESS_ID` and the sample rows keep `cursor`.
+
+Text is fitted to its box. A name or id that is too wide is cut and ends with `...`. A number is never cut, because a cut amount reads as a smaller one: it is set in a smaller size until it fits. The PDF uses the built-in Helvetica font, which draws ASCII and Latin-1 only, so any other character, such as CJK or emoji, prints as `?`.
 
 The committed reports under `examples/` are the reference for this format:
 
@@ -241,7 +245,7 @@ PDF attached.
 For the sample day it is [`examples/standard-day/highlights.txt`](examples/standard-day/highlights.txt):
 
 ```text
-FinOps daily · 2026-11-29 UTC · cursor
+FinOps daily · 2026-11-29 UTC · Grok Build
 Turns 9 · sessions 5
 Turn spend $22.15 · avg turn $2.4611 · avg session $4.4300
 Highest turn turn_0004 $6.50 (grok-4.7)
@@ -255,7 +259,7 @@ PDF attached.
 | Placeholder | Value |
 | --- | --- |
 | `report_date` | The report date, `YYYY-MM-DD` |
-| `business_id` | The business id the rows were filtered by |
+| `business_id` | The business the rows were filtered by, by the name the report prints for its id. The sample id `cursor` prints as `Grok Build` |
 | `turn_count` | Number of turn rows |
 | `session_count` | Number of session rows |
 | `turn_spend` | Sum of turn cost |
@@ -275,7 +279,7 @@ PDF attached.
 
 A placeholder that is not in this list fails the run. So does a brace left in the text after filling.
 
-The PDF is uploaded with Slack's external upload flow: `files.getUploadURLExternal`, a POST of the bytes, then `files.completeUploadExternal` with the channel id and the message. The file is named `cursor-finops-<reportDate>.pdf`.
+The PDF is uploaded with Slack's external upload flow: `files.getUploadURLExternal`, a POST of the bytes, then `files.completeUploadExternal` with the channel id and the message. The file is named `grok-build-finops-<reportDate>.pdf` and titled `Grok Build FinOps daily <reportDate>`.
 
 ## Assumed schema
 
@@ -333,6 +337,8 @@ One row per agent session.
 [`bot/lib/rows.ts`](bot/lib/rows.ts) checks every row. A row that breaks a rule fails the run. It is not skipped, so a wrong total is never posted.
 
 - Text columns marked `not null` must be non-empty. Token and turn counts must be integers.
+- Costs, token counts, and turn counts must not be negative. This includes the cost of each tool call.
+- A `turn_id` or `session_id` appears once in the report day. A repeated row would be counted twice.
 - `category = feature` requires `feature_key`, and `feature_key` is only valid for that category. The same holds for `bugfix` and `bugfix_key`.
 - `ticket_id` and `ticket_status` are both set or both null.
 - `tool_calls` is an array, or a string holding a JSON array.
@@ -491,6 +497,7 @@ npm test
 | `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the logo header and footer on every page, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
 | `tests/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
 | `tests/agent.test.ts` | Hosted egress lists the Slack hosts and any other entry is an exact `host:port`, and the schedule uses `REPORT_CRON_UTC` |
+| `tests/report-design.test.ts` | Every report design eval case below, and that each design check fails when its part of the report is broken on purpose |
 | `tests/readme.test.ts` | This README against the code. See [Keeping this README current](#keeping-this-readme-current) |
 
 The tests use no network, no database, and no Slack token.
@@ -502,6 +509,38 @@ npx agent-sdk eval --dir .
 
 [`evals/smoke.eval.ts`](evals/smoke.eval.ts) sends one message, then checks that the turn succeeded and that the four tools ran in order. It runs a model turn, so it needs `CURSOR_API_KEY`.
 
+### Report design evals
+
+[`evals/report-design/`](evals/report-design/index.eval.ts) checks that the cover, every table, every chart, and every tile is right for each metric, across days of good, missing, distorted, and invalid data. The PDF is rendered in code, so these cases send no model turn and need no Cursor credential.
+
+```bash
+npm run eval:design                              # every case
+npx agent-sdk eval --dir . --tag missing         # one group
+npx agent-sdk eval --dir . report-design/distorted-outlier
+```
+
+| Group | What must hold |
+| --- | --- |
+| `correct` | Ordinary days, including the two committed sample days. Every figure, row, total, and bar matches the raw rows |
+| `missing` | No turns, no sessions, no failures, or no optional fields. An empty table says "No rows.", has no total row and no chart, and no average divides by zero |
+| `distorted` | Valid but extreme rows: one huge outlier, all-zero costs, ties, 90-character names, names Helvetica cannot draw, tables that cross pages, sub-cent costs, nine-figure costs. The layout holds and the figures stay right |
+| `malformed` | Invalid rows: a feature with no key, an unknown outcome, a cost of `12,50`, a negative cost, a duplicate turn. The report refuses to render. The error names the rule and, when the row has an id, the row |
+
+Each case that renders is graded in parts, so a failure names the metric it belongs to:
+
+- **One part per report section.** The section has its number, title, and definition. The table has the agreed columns, with numbers right-aligned under their headers. Its rows, order, counts, costs, shares, and total row match figures worked out from the raw rows by [`oracle.ts`](evals/report-design/oracle.ts), which shares no code with `bot/lib`. The chart has its caption. Each bar sits on a full-width track and is in proportion to its amount. A zero amount has no bar and any other amount has a visible one. Failure bars and failure tiles use the failure colour and nothing else does. Tiles show whole figures inside their boxes.
+- `cover`: the title, the written date, the facts row, the eight result tiles, the top model, category, and team, and a contents list whose page numbers match where each section starts.
+- `structure`: the eight sections appear once each, in order, after the cover.
+- `geometry`: nothing sits outside the margins, in the page header, or below the page's bottom limit. No text is wider than its box, and nothing overlaps.
+- `pagination`: every page has the logo, the header, and a footer with the data source and `Page N of M`. A table that crosses a page repeats its header row, no heading is left alone at the foot of a page, and a chart that fits on one page is not split.
+- `artifact`: two renders give the same bytes, and the rectangles and text read back out of the PDF by [`pdf-reader.ts`](evals/report-design/pdf-reader.ts) match what the renderer recorded.
+- `highlights`: the Slack text carries the same figures as the PDF.
+- `scenario`: the case's own proof, such as which sections are empty or that a one-cent row kept a 1pt bar.
+
+The checks read `marks`, the list of every rectangle and string that `renderPdf` returns beside the PDF. The section order, titles, table columns, and chart captions they expect are written out in [`checks.ts`](evals/report-design/checks.ts), not read from `bot/lib/theme.ts`. A deliberate design change therefore fails these evals until the contract there is updated in the same change.
+
+To add a case, append to `renderCases` or `rejectCases` in [`cases.ts`](evals/report-design/cases.ts). A render case lists its raw rows and the sections that must be empty. The expected figures are computed from the rows, so there is nothing else to fill in.
+
 ## Change the report
 
 | To change | Edit | Then |
@@ -509,6 +548,7 @@ npx agent-sdk eval --dir .
 | Colours, fonts, page size | `theme` in `bot/lib/theme.ts` | Rebuild the samples |
 | The cover, the header, or the footer | `bot/lib/pdf.ts` | Rebuild the samples, update `bot/instructions.md` and [Report format](#report-format) |
 | The header logo | The outlines in `bot/lib/logo.ts` | Same as above |
+| The report's name, or the name printed for a business id | `title`, `coverTitle`, `documentTitle`, `fileStem`, and `businessLabels` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md`, the expected text in `tests/report.test.ts`, the contract in `evals/report-design/checks.ts`, and `BUSINESS_LABEL` in `evals/report-design/cases.ts` |
 | Section title or definition line | `sections` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md` and [Report sections](#report-sections) |
 | Add or reorder a section | `sections` in `bot/lib/theme.ts`, the `switch` in `bot/lib/pdf.ts`, and `DailyReport` in `bot/lib/metrics.ts` if it needs a new figure | Same as above |
 | Slack wording | `templates/slack-highlights.txt` | Rebuild the samples, update the expected text in `tests/report.test.ts` and [Slack message](#slack-message) |
@@ -519,6 +559,8 @@ npx agent-sdk eval --dir .
 | Hosted database host | `SUPABASE_POSTGRES_EGRESS` in `bot/agent.ts` | Deploy again |
 
 Rebuild the samples with `npm run report:examples` and commit the files in `examples/`. `npm test` compares each rendered PDF with the committed one, so a layout change fails until the samples are rebuilt.
+
+A change to a section title, a table column, a chart caption, the cover, or the page header and footer also fails the [report design evals](#report-design-evals). Update the contract at the top of `evals/report-design/checks.ts` to match, then run `npm run eval:design`.
 
 Keep rendering in code. Do not move numbers, charts, or the Slack text into the model prompt.
 
@@ -537,6 +579,8 @@ Errors raised by this project:
 | `Report SQL must be a single SELECT or WITH query.` | A query script was edited into something other than one read statement |
 | `category feature requires feature_key` | A turn row has category `feature` and no feature key. Fix the row or map it in a view |
 | `ticket_id and ticket_status must both be set or both be null` | A row has one without the other |
+| `must not be negative. Got` | A cost, a token count, or a turn count is below zero. The message names the row and the column. Fix the row or map it in a view |
+| `Each row must appear once in the report day.` | Two rows share a `turn_id` or a `session_id`, often from a join that fans out. Deduplicate in a view |
 | `Unknown highlights placeholder` | The Slack template names a value that `bot/lib/highlights.ts` does not compute |
 | `Two report runs produced different output.` | A render depends on something other than the rows, such as the clock. Remove that input |
 | `Slack file upload failed with HTTP` | The upload POST was refused. Check egress to `files.slack.com` |
@@ -577,7 +621,7 @@ bot/lib/logo.ts                           header logo as vector outlines
 bot/lib/metrics.ts                        computes the DailyReport object
 bot/lib/money.ts                          integer-cent parsing and formatting
 bot/lib/paths.ts                          project root and direct-run check
-bot/lib/pdf.ts                            draws the PDF from the report
+bot/lib/pdf.ts                            draws the PDF from the report and records what it drew
 bot/lib/pipeline.ts                       query, compute, render: used by tools and scripts
 bot/lib/rows.ts                           strict parsing of turn and session rows
 bot/lib/run-script.ts                     runs a query script as a child process
@@ -586,6 +630,12 @@ bot/lib/slack.ts                          Slack external file upload
 bot/lib/theme.ts                          page, fonts, colours, and the section list
 bot/lib/tool-env.ts                       forces sample data and file delivery in evals
 evals/evals.config.ts                     eval settings
+evals/report-design/cases.ts              design eval cases: correct, missing, distorted, malformed
+evals/report-design/checks.ts             the design contract and the checks for each part
+evals/report-design/index.eval.ts         one eval case per design case
+evals/report-design/layout.ts             groups the renderer's marks into cover and sections
+evals/report-design/oracle.ts             expected figures from raw rows, sharing no code with bot/lib
+evals/report-design/pdf-reader.ts         reads rectangles and text back out of the PDF bytes
 evals/smoke.eval.ts                       the tools run in order
 examples/high-volume-day/highlights.txt   Slack message for 2026-11-27
 examples/high-volume-day/page-1.png       cover page as an image
@@ -617,6 +667,7 @@ scripts/run-report.ts                     builds the report locally, twice, and 
 templates/slack-highlights.txt            the Slack template
 tests/agent.test.ts                       egress entries and the schedule cron
 tests/readme.test.ts                      this README against the code
+tests/report-design.test.ts               design cases, and that each check catches its fault
 tests/report.test.ts                      figures, rendering, Slack upload
 tests/sql.test.ts                         SQL, seed, and config guards
 ```
