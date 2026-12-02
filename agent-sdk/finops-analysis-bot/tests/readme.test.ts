@@ -28,6 +28,7 @@ type PackageJson = {
 };
 
 const root = projectRoot();
+const skippedFolders = new Set(["node_modules"]);
 const readme = read("README.md");
 
 function read(relative: string): string {
@@ -186,21 +187,149 @@ test("README Slack message matches the template, the sample, and highlightKeys",
   );
 });
 
-test("README layout lists every file, and every listed file exists", () => {
+type TreeEntry = { path: string; directory: boolean; collapsed: boolean };
+
+/** Paths listed by the Layout tree, rebuilt from the indentation of each line. */
+function treeEntries(tree: string): TreeEntry[] {
+  const entries: TreeEntry[] = [];
+  const stack: string[] = [];
+  for (const line of tree.split("\n")) {
+    const match = /^((?:│   |    )*(?:├── |└── )?)(\S+)/.exec(line);
+    if (!match) continue;
+    const depth = (match[1] ?? "").length / 4;
+    const name = match[2] ?? "";
+    if (depth === 0) {
+      assert.equal(name, `agent-sdk/${path.basename(root)}/`, "the Layout tree must start at this project folder");
+      continue;
+    }
+    stack.length = depth - 1;
+    const directory = name.endsWith("/");
+    const entryPath = [...stack, name.replace(/\/$/, "")].join("/");
+    entries.push({ path: entryPath, directory, collapsed: false });
+    if (directory) stack.push(name.replace(/\/$/, ""));
+  }
+  for (const entry of entries) {
+    entry.collapsed = entry.directory && !entries.some((other) => other.path.startsWith(`${entry.path}/`));
+  }
+  return entries;
+}
+
+test("README layout tree lists every file on its own line, and every listed path exists", () => {
   const skip = new Set([...read(".gitignore").split("\n").map((line) => line.trim()).filter(Boolean), ".gitkeep"]);
   const onDisk = filesUnder("", skip).sort();
-  const listed = (fenced(section("Layout"))[0] ?? "")
-    .split("\n")
-    .map((line) => line.trim().split(/\s+/)[0] ?? "")
-    .filter(Boolean)
-    .sort();
+  const entries = treeEntries(fenced(section("Layout"))[0] ?? "");
+  const collapsed = entries.filter((entry) => entry.collapsed).map((entry) => entry.path);
+  assert.deepEqual(
+    collapsed.filter((folder) => !folder.startsWith("examples/")),
+    [],
+    "only the folders under examples/ may be listed as one line",
+  );
+  const listedFiles = entries.filter((entry) => !entry.directory).map((entry) => entry.path);
+  const covered = (file: string): boolean =>
+    listedFiles.includes(file) || collapsed.some((folder) => file.startsWith(`${folder}/`));
+  const missing = entries.filter((entry) => !fs.existsSync(path.join(root, entry.path))).map((entry) => entry.path);
   assert.deepEqual(
     {
-      missingFromReadme: onDisk.filter((file) => !listed.includes(file)),
-      listedButGone: listed.filter((file) => !onDisk.includes(file)),
+      missingFromReadme: onDisk.filter((file) => !covered(file)),
+      listedButGone: missing,
+      folderMarkedAsFile: entries.filter((entry) => !entry.directory && fs.statSync(path.join(root, entry.path)).isDirectory()).map((entry) => entry.path),
     },
-    { missingFromReadme: [], listedButGone: [] },
+    { missingFromReadme: [], listedButGone: [], folderMarkedAsFile: [] },
   );
+  for (const line of (fenced(section("Layout"))[0] ?? "").split("\n").slice(1)) {
+    assert.match(line, /^[│ ├└─\s]*\S+\s{2,}\S/, `Layout line has no description: ${line}`);
+  }
+});
+
+test("README intro names every top-level folder and its role", () => {
+  const intro = readme.slice(0, readme.indexOf("\n## "));
+  const folders = fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !skippedFolders.has(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+  const named = unique(
+    [...intro.matchAll(/\[`([^`]+)`\]\(([^)]+)\)/g)]
+      .filter((match) => match[1] === match[2] && !match[1]?.includes("/"))
+      .map((match) => match[1] ?? ""),
+  );
+  assert.deepEqual(named, folders);
+});
+
+test("README sections follow the CI remediation order", () => {
+  const headings = [...readme.matchAll(/^## (.+)$/gm)].map((match) => match[1] ?? "");
+  const expected = [
+    "At a glance",
+    "How it works",
+    "Run the checks",
+    "Run it locally",
+    "Configuration",
+    "Report sections",
+    "Tools",
+    "Safety",
+    "Tests and evals",
+    "Deploy",
+    "Layout",
+    "Keeping this README current",
+  ];
+  const positions = expected.map((title) => headings.indexOf(title));
+  assert.ok(positions.every((position) => position >= 0), `README.md is missing one of: ${expected.join(", ")}`);
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), "README.md main sections are out of order");
+  assert.ok(readme.indexOf("\n## Contents") < readme.indexOf("\n## At a glance"));
+  for (const title of headings.filter((heading) => heading !== "Contents")) {
+    assert.ok(readme.includes(`(#${title.toLowerCase().replace(/[^a-z0-9 _-]/g, "").trim().replace(/ /g, "-")})`), `Contents does not link "${title}"`);
+  }
+});
+
+test("README flow diagram matches the schedule, the tools, and the files it names", () => {
+  const flow = section("How it works");
+  const diagram = fenced(flow).find((block) => block.startsWith("flowchart")) ?? "";
+  assert.ok(diagram, 'README.md "How it works" has no Mermaid flowchart');
+  assert.ok(flow.includes("```mermaid\nflowchart"), "the diagram must be a ```mermaid block");
+
+  const schedule = read("bot/schedules/daily-finops.ts");
+  assert.ok(diagram.includes("bot/schedules/daily-finops.ts"));
+  assert.ok(diagram.includes(`cron ${REPORT_CRON_UTC}`), "the diagram does not state REPORT_CRON_UTC");
+  assert.ok(schedule.includes("callTool") && !/\bsendMessage|\bsession\./.test(schedule), "the schedule must call tools without a model turn");
+
+  const steps = [...(/const steps = \[([^\]]+)\]/.exec(schedule)?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((match) => match[1] ?? "");
+  const toolFiles = fs.readdirSync(path.join(root, "bot", "tools")).map((name) => name.replace(/\.ts$/, "")).sort();
+  assert.deepEqual([...steps].sort(), toolFiles, "the schedule must call every tool");
+  const inDiagram = steps.map((name) => diagram.indexOf(name));
+  assert.ok(inDiagram.every((index) => index >= 0), "the diagram must name every tool");
+  const mentionedOrder = [...diagram.matchAll(new RegExp(steps.join("|"), "g"))].map((match) => match[0]);
+  assert.deepEqual([...new Set(mentionedOrder)], steps, "the diagram names the tools in a different order from the schedule");
+  const numbered = [...flow.matchAll(/^\d\. It calls `([a-z_]+)`/gm)].map((match) => match[1]);
+  assert.deepEqual(
+    numbered.flatMap((name) => (name === "load_turn_runs" ? [name, "load_session_runs"] : [name])),
+    steps,
+    "the numbered steps call the tools in a different order from the schedule",
+  );
+
+  for (const match of diagram.matchAll(/\b((?:bot|scripts|sample-data|schema|templates)\/[A-Za-z0-9_./*-]+)/g)) {
+    const target = match[1] ?? "";
+    if (target.includes("*")) {
+      const folder = path.dirname(target);
+      const pattern = new RegExp(`^${path.basename(target).replace(/\./g, "\\.").replace(/\*/g, ".*")}$`);
+      assert.ok(
+        fs.readdirSync(path.join(root, folder)).some((name) => pattern.test(name)),
+        `the diagram names ${target}, which matches no file`,
+      );
+    } else {
+      assert.ok(fs.existsSync(path.join(root, target)), `the diagram names ${target}, which does not exist`);
+    }
+  }
+
+  const classOf = (name: string): string[] =>
+    (new RegExp(`^\\s*class ([A-Za-z0-9_,]+) ${name}$`, "m").exec(diagram)?.[1] ?? "").split(",").filter(Boolean);
+  assert.deepEqual(classOf("model"), ["MODEL"]);
+  assert.ok(classOf("code").includes("S") && !classOf("code").includes("MODEL"));
+  assert.ok(classOf("ext").length > 0);
+  const modelEdges = diagram.split("\n").filter((line) => /\bMODEL\b/.test(line) && /-+>|-\.->/.test(line));
+  assert.ok(modelEdges.length > 0 && modelEdges.every((line) => line.includes("-.->")), "every edge from the model must be dashed");
+  const model = typeof agent.model === "string" ? agent.model : agent.model?.id;
+  assert.ok(diagram.includes(`Model ${model}`), "the diagram does not name the model from bot/agent.ts");
+  assert.ok(flow.includes("deterministic code with no model"), "the legend for the model-free parts is missing");
 });
 
 test("README dependencies, npm scripts, and Node version match package.json", () => {
