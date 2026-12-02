@@ -1,0 +1,64 @@
+import { githubChannel } from "@grok/agent-sdk/channels/github";
+import { agentConfig, watchesRepo } from "../lib/config.js";
+import { abandonTurn, handleRunEvent } from "../lib/remediation.js";
+import { scopeAttributes, WEBHOOK_AUTHENTICATOR, webhookDeps } from "../lib/scope.js";
+
+// GitHub webhook channel. Eligibility, retry scheduling, and auto-merge all run
+// deterministically in host code (`bot/lib/remediation.ts`). `contents-write`
+// is required to push `ci-fix/*` branches, open fix PRs, and merge two-way PRs.
+export default githubChannel({
+  cursorAccount: {
+    repos: [...agentConfig.repos],
+    permissions: "contents-write",
+  },
+  // `github.pr/v2` does not admit `workflow_run` events; each attempt runs in
+  // its own one-shot session with a unique engine continuation key so the
+  // Cloud Agent stop-watch reminder can wake it back up when the VM finishes.
+  continuation: "github.none/v2",
+  webhookEvents: ["workflow_run"],
+  deliverReplies: false,
+  progress: { reactions: false },
+  onPullRequest: () => null,
+  onComment: () => null,
+  onWorkflowRun: (ctx, event) => {
+    if (event.action !== "completed") {
+      return null;
+    }
+    if (!watchesRepo(agentConfig, ctx.repository.fullName)) {
+      return null;
+    }
+    return {
+      task: async ({ send }) => {
+        const kv = ctx.host.kv;
+        if (kv === undefined) {
+          console.error("[ci-remediation] host KV is unavailable; ignoring workflow_run");
+          return;
+        }
+        const octokit = await ctx.github.getOctokit();
+        const deps = webhookDeps({
+          octokit,
+          repo: { owner: ctx.repository.owner, name: ctx.repository.name },
+          kv,
+        });
+        const outcome = await handleRunEvent(deps, event.workflowRunId);
+        if (outcome.kind !== "turn") {
+          return;
+        }
+        try {
+          await send(outcome.message, {
+            title: outcome.title,
+            auth: {
+              principalId: `ci-remediation:${ctx.repository.fullName}#${outcome.record.pr.number}`,
+              principalType: "service",
+              authenticator: WEBHOOK_AUTHENTICATOR,
+              attributes: scopeAttributes(outcome.record),
+            },
+          });
+        } catch (error) {
+          await abandonTurn(deps, outcome.record);
+          throw error;
+        }
+      },
+    };
+  },
+});

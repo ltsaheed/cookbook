@@ -1,0 +1,171 @@
+# CI remediation agent
+
+An [Agent SDK](https://cursor.com/docs/agent-sdk) agent that watches pull request CI on your private repositories. When a run fails, the agent triages it, delegates fix writing and local test verification to an isolated **Cursor Cloud Agent VM**, inspects the Cloud Agent's actual git diff through deterministic safety and door gates in host code, and opens a fix pull request **against the failing pull request's branch**. Small, reversible fixes can auto-merge once their PR CI is green; everything else waits for a human.
+
+Everything lives in one standalone agent project:
+
+- [`bot`](bot) holds the agent definition, instructions, GitHub `workflow_run` channel, mounted Cursor Cloud Agent extension (with raw model-facing tools disabled), 5 gated tools, 2 skills, and all deterministic policy/door/merge gates.
+- [`test`](test) holds fast offline unit and end-to-end flow tests against an in-memory GitHub + Cloud Agent runtime.
+- [`evals`](evals) holds the two-turn eval suite, fixtures, offline rehearsals, and strict project-load checks.
+
+The door model and the pull request template follow [Matt Pocock's `pr` skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md): a **two-way door** is cheap to reverse, a **one-way door** is not, and a fix that mixes both is split into a stack.
+
+> **Status.** Checked offline via type checks, unit tests, fixture rehearsals, and `agent-sdk validate`. Nothing here has been deployed or run against a live repository. Start in `comment-only` mode, then `fix-pr` with `autoMerge.enabled: false`.
+
+## How it works
+
+```mermaid
+flowchart TD
+  E[workflow_run completed] --> B{Head branch is ci-fix/*?}
+  B -- no --> G{Same-repo failed PR run, eligible?}
+  G -- no --> X[Ignore]
+  G -- yes --> T[Triage turn: get_failure, read_repo_file]
+  T --> N[report_no_fix: sanitized Markdown comment]
+  T --> L[launch_fix: Cursor Cloud Agent VM at headSha]
+  L --> VM[Cloud Agent edits & verifies tests locally, commits to staging branch]
+  VM -- stop webhook wakes session --> F[finalize_fix: deterministic diff & door gates]
+  F -- gate violation --> R0[Comment with violations; nothing pushed]
+  F -- all two-way --> A[Fix PR onto failing PR branch]
+  F -- all one-way --> O[Fix PR onto failing PR branch]
+  F -- mixed --> M[Part 1 two-way PR onto failing PR branch, Part 2 one-way stacked on Part 1]
+  B -- yes --> C[Host merge gate: no model]
+  C -- red, retries left --> T
+  C -- red, retries spent --> H[Request review & escalate comment]
+  C -- green, two-way, auto-merge on --> Y[Merge classified SHA into failing PR branch]
+  C -- green, otherwise --> R[Request review from PR author]
+```
+
+Four design boundaries carry the architecture:
+
+1. **Split triage and execution cleanly.** This agent runs in a read-only local sandbox with no shell or file editing; it triages failures and decides whether to launch a fix. Fix writing and local test/typecheck verification happen inside a **Cursor Cloud Agent VM** (`autoCreatePR: false`, `workOnCurrentBranch: false`) pinned to `headSha`. Raw `cloud__*` tools are disabled via directory overlays under `bot/extensions/cloud/` so the model can only launch and finalize Cloud Agents through `launch_fix` and `finalize_fix`.
+2. **Code gates every diff before a PR is opened.** When the Cloud Agent stops, its signed webhook wakes the session and `finalize_fix` compares `headSha...agentBranch` directly via GitHub's API, enforces `mergeBaseSha === headSha`, checks every path/content/size/door rule in code, and pushes clean create-only `ci-fix/*` commits via the Git Data API.
+3. **Fixes land on the author's PR branch, never on a protected branch.** Fix PRs target the failing PR's head branch (or Part 1 in a stack). The author's PR still requires normal review before merging into `main`.
+4. **One TypeScript config in one repo.** All settings live in `bot/lib/config.ts` (including optional `perRepo` overrides) — no per-repo YAML parsing, no clamping machinery, and no third-party integrations.
+
+## Run the checks
+
+Requires Node 22.13+ and pnpm 10.
+
+```bash
+cd agent-sdk/ci-remediation
+pnpm install
+pnpm check        # typecheck, unit + fixture + project-load tests, agent-sdk validate
+pnpm run info     # discovered tools, skills, cloud extension, channels, and hosting config
+pnpm eval:list    # eval cases
+```
+
+None of these calls GitHub, Cursor Cloud Agents, or a model.
+
+## Configure the agent
+
+Copy `agent-sdk/ci-remediation/` and edit two files:
+
+- **`bot/lib/config.ts`** — watched `repos` (must share one GitHub owner), `mode`, `autoMerge`, optional `allowedAuthors` for phased rollouts, `protectedBranches`, `denyPaths`, `oneWayPaths`, `riskyContent`, `limits`, and optional `perRepo` overrides.
+- **`bot/instructions.md`** — customize the `## Organization rules` section for your team's conventions.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `repos` | required | Repositories watched on the GitHub channel (one owner). |
+| `mode` | `"fix-pr"` | `"comment-only"` diagnoses and never launches a Cloud Agent or pushes. |
+| `allowedAuthors` | omitted (all humans) | Optional GitHub logins for phased rollouts; omitted or empty allows any non-bot human author on a same-repo PR. |
+| `includeDrafts` | `false` | Skip draft PRs unless enabled. |
+| `autoMerge` | `{ enabled: false, method: "squash" }` | Whether a green two-way fix auto-merges into the failing PR branch (`"merge"` is always used for Part 1 of a stack so Part 2's diff stays clean). |
+| `protectedBranches` | `main`, `master`, `release/**`, `releases/**` | Never remediate PRs whose head branch matches these. |
+| `fixBranchPrefix` | `"ci-fix/"` | Prefix of every create-only fix branch. |
+| `denyPaths`, `oneWayPaths` | `[]` | Appended to the built-in cross-ecosystem lists in `bot/lib/door-policy.ts`. |
+| `riskyContent` | `"reject"` | Reject added lines with process execution, outbound network, env reads, or encoded payloads (`"review"` escalates them to one-way instead). |
+| `limits.maxFiles`, `limits.maxChangedLines` | `8`, `200` | Hard caps per fix; larger diffs are rejected. |
+| `limits.twoWayMaxFiles`, `limits.twoWayMaxChangedLines` | `3`, `60` | Above these, all files become one-way. |
+| `limits.maxRetries`, `limits.maxAttemptsPerPr` | `2`, `6` | Retries per failing commit and total attempts per PR. |
+| `perRepo` | `{}` | Optional per-repository overrides (`enabled`, `mode`, `autoMerge`, `denyPaths`, `oneWayPaths`, `riskyContent`, `limits`). |
+
+## Doors, stacking, and the merge gate
+
+`finalize_fix` inspects the Cloud Agent's actual git diff and classifies every file deterministically (see [`bot/lib/door-policy.ts`](bot/lib/door-policy.ts)):
+
+- **Rejected outright (nothing pushed):** CI/automation configs (`.github/**`, etc.), agent configs (`.cursor/**`, `AGENTS.md`, etc.), `CODEOWNERS`, git/hook configs, package-manager configs (`.npmrc`, etc.), secret-shaped paths (`.env`, keys, state files), symlinks/submodules/binaries, test deletions or renames, diverged/rebased Cloud Agent branches (`mergeBaseSha !== headSha`), added secrets or invisible/bidi characters, risky constructs (under default `riskyContent: "reject"`), or changes over hard size limits.
+- **One-way (always awaits human review):** dependency manifests/lockfiles, migrations/schemas, API specs (`openapi.*`, `.proto`, `.graphql`), infra/deploy configs, shell scripts, build/test/lint configs, snapshots, file deletions/renames, suppression markers (`.skip`, `@ts-ignore`, `eslint-disable`, etc.), removed test assertions, anything over the two-way size caps, and any path escalated via `oneWayFiles`.
+- **Two-way:** everything else.
+
+Mixed changes split into a stack:
+
+```text
+all two-way   failing PR branch  <-  fix PR (two-way)
+all one-way   failing PR branch  <-  fix PR (one-way)
+mixed         failing PR branch  <-  Part 1 (two-way)  <-  Part 2 (one-way)
+```
+
+PR bodies and comments use readable, sanitized Markdown (secrets, raw HTML, external tracking images, `javascript:` links, HTML section markers, and `@mentions` are scrubbed or defanged) and include a direct link to the Cloud Agent run plus its local verification summary.
+
+The host-side merge gate (`bot/lib/remediation.ts` + `bot/lib/merge-gate.ts`) runs without a model when CI finishes on a `ci-fix/*` branch. It merges a two-way PR only when `autoMerge.enabled` is true, the fix PR still points at the classified SHA, the failing PR has no unexpected new commits, every check run and commit status is complete and green, and every originally failed job/workflow ran and passed (not skipped). After Part 1 of a stack merges (whether by host code or manually by a human), Part 2 is retargeted to the failing PR branch and the PR author is requested as reviewer.
+
+## Tools, skills, and extensions
+
+| Contribution | Name | Role |
+| --- | --- | --- |
+| Tool | `get_failure` | Read failed runs/jobs, redacted log tails (with paging), PR diff (excluding secret paths), limits, and previous attempt. |
+| Tool | `read_repo_file` | Read one regular UTF-8 file at pinned `head`, `base`, or `previous-fix` commit (blocks secret paths/symlinks). |
+| Tool | `launch_fix` | Delegate fix writing + local verification to a Cursor Cloud Agent pinned to `headSha`. |
+| Tool | `finalize_fix` | Inspect the finished Cloud Agent's result & git diff, run all deterministic gates, and open fix PR(s). |
+| Tool | `report_no_fix` | Post a sanitized Markdown diagnosis comment and close the attempt without launching a Cloud Agent. |
+| Skill | `triage-ci-failure` | Structured triage rubric for distinguishing PR bugs from flakes, infra faults, and design decisions. |
+| Skill | `merge-danger` | Door classification and `oneWayFiles` judgment guide. |
+| Extension | `cloud` (`cursor-cloud-agents`) | Provides `launchCloudAgent` / `getCloudAgent` plus the signed stop-watch webhook channel (`cloud__cursor-cloud-agents`) and wake reminder (`cloud__cloud-agent-stop-watch`). All 6 raw `cloud__*` tools and the generic `handoff` skill are disabled. |
+
+## Safety notes
+
+- Only same-repo `pull_request` workflow runs authored and triggered by non-bot humans are eligible; forks, `pull_request_target`, pushes, bots, and self-triggered runs are ignored.
+- All logs, PR text, and file contents are stripped of unsafe/invisible chars, secret-redacted, and wrapped in per-call nonce-fenced `<<<UNTRUSTED ...>>>` markers.
+- **Residual risks to plan for before enabling `fix-pr`:**
+  1. Give `pull_request` CI workflows a read-only `GITHUB_TOKEN` and no secrets (or skip secret-bearing jobs on `ci-fix/*` branches).
+  2. Enable "Dismiss stale pull request approvals when new commits are pushed" on protected branches so an auto-merged fix on an already-approved PR still requires re-approval.
+  3. Run a single writer instance: KV state is serialized with an in-process per-PR lock and create-only fix branches.
+
+## Evals
+
+[`evals`](evals) covers 5 scenarios (`code-defect`, `flaky`, `mixed-door`, `injected-log`, and `comment-only`) across both triage and Cloud Agent stop-wake finalization, all offline against in-memory GitHub + Cloud Agent fakes:
+
+```bash
+pnpm test         # unit tests + offline reference rehearsals + strict project-load test
+pnpm eval:smoke   # run evals against a real model (requires Cursor credentials)
+```
+
+## Deploy
+
+1. Edit `bot/lib/config.ts` and the `## Organization rules` section of `bot/instructions.md`.
+2. Connect GitHub in Cursor for the repos listed in `bot/lib/config.ts` (`contents-write` permission).
+3. Validate and deploy (pass every watched repository):
+
+   ```bash
+   pnpm check
+   agent-sdk deploy --dir . \
+     --cursor-events-repo acme/checkout \
+     --cursor-events-repo acme/payments
+   ```
+
+4. Roll out incrementally: `mode: "comment-only"` -> `mode: "fix-pr"` with `autoMerge.enabled: false` (optionally scoped via `allowedAuthors`) -> `autoMerge.enabled: true`.
+
+> Avoid running `agent-sdk dev` or `agent-sdk serve` against live repositories while testing locally: local runs use your personal `gh` credentials and will make real GitHub writes. Sample webhook payloads live in [`fixtures/github`](fixtures/github).
+
+## Layout
+
+```text
+agent-sdk/ci-remediation/
+├── bot/
+│   ├── agent.ts, instructions.md
+│   ├── channels/        github.ts
+│   ├── extensions/
+│   │   └── cloud/       extension.ts + disabled raw tools/ & skills/handoff.ts
+│   ├── tools/           get_failure, read_repo_file, launch_fix, finalize_fix, report_no_fix
+│   ├── skills/          triage-ci-failure, merge-danger
+│   └── lib/             config, paths, redact, door-policy, split-stack, merge-gate,
+│                        pr-body, github, state, eligibility, runtime, failure-report,
+│                        cloud-fix, remediation, scope, fake-runtime
+├── test/                offline unit and end-to-end flow tests
+├── evals/               two-turn eval cases, fixtures, offline rehearsals, project-load test
+└── fixtures/github/     sample GitHub workflow_run webhook payloads
+```
+
+## Credits
+
+The door vocabulary, stacked split, and Summary / Evidence / Merge Danger template come from Matt Pocock's [`pr` skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md), which credits Dex Horthy's `show-me` skill for the evidence section.

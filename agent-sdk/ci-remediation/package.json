@@ -1,0 +1,30 @@
+{
+  "name": "ci-remediation-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.9.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"test/**/*.test.ts\" \"evals/**/*.test.ts\"",
+    "validate": "agent-sdk validate --dir .",
+    "info": "agent-sdk info --dir . --json",
+    "eval:list": "agent-sdk eval --dir . --list",
+    "eval:smoke": "agent-sdk eval --dir . --tag smoke",
+    "dev": "agent-sdk dev --dir .",
+    "check": "pnpm typecheck && pnpm test && pnpm validate"
+  },
+  "dependencies": {
+    "@grok/agent-sdk": "0.7.4",
+    "minimatch": "^10.2.5",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}

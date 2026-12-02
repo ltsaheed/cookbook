@@ -1,0 +1,36 @@
+{
+  "action": "completed",
+  "workflow_run": {
+    "id": 7002,
+    "name": "CI",
+    "workflow_id": 11,
+    "head_branch": "ci-fix/pr-42-3f2a9c41-a1-two-way",
+    "head_sha": "c0ffee1234567890abcdef1234567890abcdef12",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/acme/checkout/actions/runs/7002",
+    "actor": { "login": "cursor[bot]", "id": 206951365, "type": "Bot" },
+    "triggering_actor": { "login": "cursor[bot]", "id": 206951365, "type": "Bot" },
+    "head_repository": { "full_name": "acme/checkout" },
+    "pull_requests": [
+      {
+        "number": 100,
+        "url": "https://api.github.com/repos/acme/checkout/pulls/100",
+        "head": {
+          "ref": "ci-fix/pr-42-3f2a9c41-a1-two-way",
+          "sha": "c0ffee1234567890abcdef1234567890abcdef12"
+        },
+        "base": { "ref": "feature/page-count", "sha": "3f2a9c41d5e6b7a8091c2d3e4f5a6b7c8d9e0f12" }
+      }
+    ]
+  },
+  "repository": {
+    "id": 1296269,
+    "name": "checkout",
+    "full_name": "acme/checkout",
+    "html_url": "https://github.com/acme/checkout",
+    "owner": { "login": "acme" }
+  },
+  "sender": { "login": "cursor[bot]", "id": 206951365, "type": "Bot" }
+}

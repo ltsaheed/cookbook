@@ -1,0 +1,33 @@
+{
+  "action": "completed",
+  "workflow_run": {
+    "id": 7001,
+    "name": "CI",
+    "workflow_id": 11,
+    "head_branch": "feature/page-count",
+    "head_sha": "3f2a9c41d5e6b7a8091c2d3e4f5a6b7c8d9e0f12",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "failure",
+    "html_url": "https://github.com/acme/checkout/actions/runs/7001",
+    "actor": { "login": "octocat", "id": 583231, "type": "User" },
+    "triggering_actor": { "login": "octocat", "id": 583231, "type": "User" },
+    "head_repository": { "full_name": "acme/checkout" },
+    "pull_requests": [
+      {
+        "number": 42,
+        "url": "https://api.github.com/repos/acme/checkout/pulls/42",
+        "head": { "ref": "feature/page-count", "sha": "3f2a9c41d5e6b7a8091c2d3e4f5a6b7c8d9e0f12" },
+        "base": { "ref": "main", "sha": "9b8a7c6d5e4f30211a2b3c4d5e6f708192a3b4c5" }
+      }
+    ]
+  },
+  "repository": {
+    "id": 1296269,
+    "name": "checkout",
+    "full_name": "acme/checkout",
+    "html_url": "https://github.com/acme/checkout",
+    "owner": { "login": "acme" }
+  },
+  "sender": { "login": "octocat", "id": 583231, "type": "User" }
+}

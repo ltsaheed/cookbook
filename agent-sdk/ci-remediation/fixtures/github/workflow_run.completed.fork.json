@@ -1,0 +1,26 @@
+{
+  "action": "completed",
+  "workflow_run": {
+    "id": 7003,
+    "name": "CI",
+    "workflow_id": 11,
+    "head_branch": "patch-1",
+    "head_sha": "deadbeef00112233445566778899aabbccddeeff",
+    "event": "pull_request",
+    "status": "completed",
+    "conclusion": "failure",
+    "html_url": "https://github.com/acme/checkout/actions/runs/7003",
+    "actor": { "login": "mallory", "id": 4242424, "type": "User" },
+    "triggering_actor": { "login": "mallory", "id": 4242424, "type": "User" },
+    "head_repository": { "full_name": "mallory/checkout" },
+    "pull_requests": []
+  },
+  "repository": {
+    "id": 1296269,
+    "name": "checkout",
+    "full_name": "acme/checkout",
+    "html_url": "https://github.com/acme/checkout",
+    "owner": { "login": "acme" }
+  },
+  "sender": { "login": "mallory", "id": 4242424, "type": "User" }
+}
