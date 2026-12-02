@@ -24,6 +24,14 @@ Tools and templates for preparing repos and teams to ship work with coding agent
 
 A copyable Cursor skill that audits a repository for what would stop a coding agent: it runs install, build and test in a clean container, plants faults the tests should catch, and seals a leveled report. Copy [`skill/agent-readiness`](software-factory/agent-readiness/skill/agent-readiness) into a repo's `.cursor/skills/` to use it.
 
+## Agent SDK
+
+Copyable agents defined as `@grok/agent-sdk` projects. Each example keeps its prompt, tools, and channels under `bot/`, with evals beside that folder.
+
+### [Agent SDK examples](agent-sdk)
+
+The section layout and the rules for a new example are in [agent-sdk/CODING-STANDARDS.md](agent-sdk/CODING-STANDARDS.md). Bugbot checks that structure from [agent-sdk/.cursor/BUGBOT.md](agent-sdk/.cursor/BUGBOT.md).
+
 ## Cursor SDK
 
 The Cursor SDK is the TypeScript API for running Cursor's coding agent from your own apps, scripts, and workflows. It supports the same agent across local workspaces and cloud runtimes, streams agent events as runs progress, and lets you manage prompts, models, cancellation, artifacts, and conversation state from code.

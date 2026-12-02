@@ -1,0 +1,24 @@
+---
+description: Required layout for Agent SDK examples under agent-sdk/
+globs: agent-sdk/**
+alwaysApply: false
+---
+
+# Agent SDK example structure
+
+Follow `agent-sdk/CODING-STANDARDS.md`. Bugbot enforces the same contract from `agent-sdk/.cursor/BUGBOT.md`.
+
+`agent-sdk/` is the cookbook section. Add an example as `agent-sdk/<slug>/`, with `<slug>` matching `[A-Za-z0-9][A-Za-z0-9_-]*` and not `v1`, `playground`, or `docs`. `package.json` `"name"` equals `<slug>`.
+
+Required in each example:
+
+- `README.md`, `AGENTS.md`, `package.json`, `package-lock.json`, `tsconfig.json`, `.gitignore`
+- `bot/agent.ts` default-exporting `defineAgent`
+- `bot/instructions.md` as the served prompt
+- `evals/evals.config.ts` and at least one `evals/**/*.eval.ts`
+
+Allowed `bot/` entries: `agent.ts`, `instructions.md`, `instructions.ts`, `instructions/`, `tools/`, `skills/`, `mcp-connections/`, `host-connections/`, `subagents/`, `extensions/`, `channels/`, `hooks/`, `artifacts.ts`, `schedules/`, `reminders/`, `sandbox/`, `lib/`.
+
+One tool per `bot/tools/<name>.ts`. The filename is the tool name. Declare `effect`. Keep imports at the top. Evals live at the project root, gate `t.succeeded()` plus the tool decision, and stay off exact reply wording. Hooks only observe. Durable memory goes in `ctx.host.kv` or `ctx.host.files`.
+
+Run Node 22.13+, never Bun. From the example directory, `npm run check` and `agent-sdk validate --dir .` must pass before the example is done.
