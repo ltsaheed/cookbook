@@ -181,10 +181,12 @@ A table with rows ends with a total row. A table with no rows prints `No rows.` 
 
 The layout is fixed in [`bot/lib/pdf.ts`](bot/lib/pdf.ts) and [`bot/lib/theme.ts`](bot/lib/theme.ts). Every report has the same parts:
 
-- **Cover page.** The report title, the report date written out, and the results for that day: turn spend, session spend, average cost per turn and per session, failure spend, in-progress to failure cost, and the highest spending turn and session. Below that are the top model, category, and team, and a contents list with the page of each section.
-- **Header on every page.** A small SpaceX logo on the left. The report title, the report date, and the business id on the right.
+- **Cover page.** The report title, `Grok Build FinOps`, the report date written out, and the results for that day: turn spend, session spend, average cost per turn and per session, failure spend, in-progress to failure cost, and the highest spending turn and session. Below that are the top model, category, and team, and a contents list with the page of each section.
+- **Header on every page.** A small SpaceX logo on the left. The report title, `Grok Build FinOps Daily Report`, the report date, and the business name on the right.
 - **Sections.** The eight sections above, in order. Each has a table and a captioned bar chart.
-- **Footer on every page.** The business id, the report date, the data source, and `Page N of M`.
+- **Footer on every page.** The business name, the report date, the data source, and `Page N of M`.
+
+The report prints a business by name, not by id. `businessLabel` in [`bot/lib/theme.ts`](bot/lib/theme.ts) maps the id `cursor` to `Grok Build`, in the PDF and in the Slack message. An id with no entry there prints as it is. The id still filters the rows and names the stored files, so `FINOPS_ANALYSIS_BOT_BUSINESS_ID` and the sample rows keep `cursor`.
 
 Text is fitted to its box. A name or id that is too wide is cut and ends with `...`. A number is never cut, because a cut amount reads as a smaller one: it is set in a smaller size until it fits. The PDF uses the built-in Helvetica font, which draws ASCII and Latin-1 only, so any other character, such as CJK or emoji, prints as `?`.
 
@@ -243,7 +245,7 @@ PDF attached.
 For the sample day it is [`examples/standard-day/highlights.txt`](examples/standard-day/highlights.txt):
 
 ```text
-FinOps daily · 2026-11-29 UTC · cursor
+FinOps daily · 2026-11-29 UTC · Grok Build
 Turns 9 · sessions 5
 Turn spend $22.15 · avg turn $2.4611 · avg session $4.4300
 Highest turn turn_0004 $6.50 (grok-4.7)
@@ -257,7 +259,7 @@ PDF attached.
 | Placeholder | Value |
 | --- | --- |
 | `report_date` | The report date, `YYYY-MM-DD` |
-| `business_id` | The business id the rows were filtered by |
+| `business_id` | The business the rows were filtered by, by the name the report prints for its id. The sample id `cursor` prints as `Grok Build` |
 | `turn_count` | Number of turn rows |
 | `session_count` | Number of session rows |
 | `turn_spend` | Sum of turn cost |
@@ -277,7 +279,7 @@ PDF attached.
 
 A placeholder that is not in this list fails the run. So does a brace left in the text after filling.
 
-The PDF is uploaded with Slack's external upload flow: `files.getUploadURLExternal`, a POST of the bytes, then `files.completeUploadExternal` with the channel id and the message. The file is named `cursor-finops-<reportDate>.pdf`.
+The PDF is uploaded with Slack's external upload flow: `files.getUploadURLExternal`, a POST of the bytes, then `files.completeUploadExternal` with the channel id and the message. The file is named `grok-build-finops-<reportDate>.pdf` and titled `Grok Build FinOps daily <reportDate>`.
 
 ## Assumed schema
 
@@ -546,6 +548,7 @@ To add a case, append to `renderCases` or `rejectCases` in [`cases.ts`](evals/re
 | Colours, fonts, page size | `theme` in `bot/lib/theme.ts` | Rebuild the samples |
 | The cover, the header, or the footer | `bot/lib/pdf.ts` | Rebuild the samples, update `bot/instructions.md` and [Report format](#report-format) |
 | The header logo | The outlines in `bot/lib/logo.ts` | Same as above |
+| The report's name, or the name printed for a business id | `title`, `coverTitle`, `documentTitle`, `fileStem`, and `businessLabels` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md`, the expected text in `tests/report.test.ts`, the contract in `evals/report-design/checks.ts`, and `BUSINESS_LABEL` in `evals/report-design/cases.ts` |
 | Section title or definition line | `sections` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md` and [Report sections](#report-sections) |
 | Add or reorder a section | `sections` in `bot/lib/theme.ts`, the `switch` in `bot/lib/pdf.ts`, and `DailyReport` in `bot/lib/metrics.ts` if it needs a new figure | Same as above |
 | Slack wording | `templates/slack-highlights.txt` | Rebuild the samples, update the expected text in `tests/report.test.ts` and [Slack message](#slack-message) |

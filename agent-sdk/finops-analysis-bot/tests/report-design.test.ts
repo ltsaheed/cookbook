@@ -403,8 +403,55 @@ const breakages: Breakage[] = [
     area: "pagination",
     tamper: {
       marks: (marks) =>
-        change(marks, (mark) => mark.role === "footer_source" && mark.page === 2, retext("cursor  |  2026-11-29 UTC")),
+        change(
+          marks,
+          (mark) => mark.role === "footer_source" && mark.page === 2,
+          retext("Grok Build  |  2026-11-29 UTC"),
+        ),
     },
+  },
+  {
+    name: "a page header prints the business id, not its name",
+    caseId: MIXED,
+    area: "pagination",
+    tamper: {
+      marks: (marks) =>
+        change(marks, (mark) => mark.role === "page_meta" && mark.page === 1, retext("2026-11-29 UTC  |  cursor")),
+    },
+  },
+  {
+    name: "the cover prints the business id, not its name",
+    caseId: MIXED,
+    area: "cover",
+    tamper: { marks: (marks) => change(marks, at("cover", "cover_fact_value", 1), retext("cursor")) },
+  },
+  {
+    name: "the cover carries the old report name",
+    caseId: MIXED,
+    area: "cover",
+    tamper: {
+      marks: (marks) =>
+        change(
+          marks,
+          (mark) => mark.kind === "text" && mark.role === "cover_text" && mark.value.endsWith("FinOps"),
+          retext("Cursor FinOps"),
+        ),
+    },
+  },
+  {
+    name: "a page header carries the old report name",
+    caseId: MIXED,
+    area: "pagination",
+    tamper: {
+      marks: (marks) =>
+        change(marks, (mark) => mark.role === "page_title" && mark.page === 2, retext("Cursor FinOps Daily Report")),
+    },
+  },
+  {
+    name: "the Slack highlights name another business",
+    caseId: MIXED,
+    area: "highlights",
+    tamper: report(() => ({ businessId: "another-business" })),
   },
   {
     name: "a short chart is split across two pages",

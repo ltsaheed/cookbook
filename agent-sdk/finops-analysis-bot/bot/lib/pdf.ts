@@ -5,7 +5,7 @@ import { longUtcDate, minuteLabel, reportInstant } from "./dates.js";
 import { drawLogo } from "./logo.js";
 import { formatCount, formatShare, formatUsd } from "./money.js";
 import type { DailyReport, MoneyRow } from "./metrics.js";
-import { sections, theme, type SectionId } from "./theme.js";
+import { businessLabel, sections, theme, type SectionId } from "./theme.js";
 
 export type MarkRole =
   | "cover_band"
@@ -179,9 +179,9 @@ export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
       bufferPages: true,
       pdfVersion: "1.3",
       info: {
-        Title: `Cursor FinOps daily ${report.reportDate}`,
+        Title: `${theme.documentTitle} ${report.reportDate}`,
         Author: "finops-analysis-bot",
-        Subject: `${report.businessId} ${report.reportDate}`,
+        Subject: `${businessLabel(report.businessId)} ${report.reportDate}`,
         Creator: "finops-analysis-bot",
         Producer: "finops-analysis-bot",
         CreationDate: fixed,
@@ -320,7 +320,7 @@ function drawPageHeader(state: State, onCover: boolean): void {
     align: "right",
     role: "page_title",
   });
-  paint(state, `${report.reportDate} UTC  |  ${report.businessId}`, LEFT + 200, 36, {
+  paint(state, `${report.reportDate} UTC  |  ${businessLabel(report.businessId)}`, LEFT + 200, 36, {
     size: 7.5,
     font: theme.font.regular,
     color: onCover ? theme.color.coverMuted : theme.color.muted,
@@ -390,7 +390,7 @@ function drawCover(state: State): void {
 
   const facts: [string, string, number][] = [
     ["REPORT DATE", report.reportDate, 100],
-    ["BUSINESS", report.businessId, 100],
+    ["BUSINESS", businessLabel(report.businessId), 100],
     ["DATA SOURCE", sourceLabel(report.source), 100],
     ["WINDOW (UTC)", `${minuteLabel(report.windowStart)} to ${minuteLabel(report.windowEnd)}`, 199],
   ];
@@ -944,7 +944,7 @@ function drawTickets(state: State, report: DailyReport): void {
 function stampFooters(state: State): number {
   const { doc, report } = state;
   const range = doc.bufferedPageRange();
-  const left = `${report.businessId}  |  ${report.reportDate} UTC  |  Source: ${sourceLabel(report.source)}`;
+  const left = `${businessLabel(report.businessId)}  |  ${report.reportDate} UTC  |  Source: ${sourceLabel(report.source)}`;
   state.section = "page";
   for (let index = 0; index < range.count; index += 1) {
     doc.switchToPage(index);

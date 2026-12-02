@@ -6,7 +6,15 @@ import { computeReport, type DailyReport } from "../../bot/lib/metrics.js";
 import { renderPdf, type LayoutMark, type RectMark, type TextMark } from "../../bot/lib/pdf.js";
 import { bySessionId, byTurnId, parseSession, parseTurn } from "../../bot/lib/rows.js";
 import { theme, type SectionId } from "../../bot/lib/theme.js";
-import { BUSINESS_ID, DEFAULT_DAY, type CaseGroup, type DesignCase, type RenderCase, type ReportDay } from "./cases.js";
+import {
+  BUSINESS_ID,
+  BUSINESS_LABEL,
+  DEFAULT_DAY,
+  type CaseGroup,
+  type DesignCase,
+  type RenderCase,
+  type ReportDay,
+} from "./cases.js";
 import { rects, texts, viewOf, type BlockView, type ReportView, type SectionView } from "./layout.js";
 import { average, count, countOf, expectedFor, share, usd, type Expected, type Line, type Ranked } from "./oracle.js";
 import { readPdf, type PdfPage } from "./pdf-reader.js";
@@ -80,17 +88,17 @@ export const contract: readonly SectionSpec[] = [
 const coverContract = {
   title: (day: ReportDay): string[] => [
     "DAILY REPORT",
-    "Cursor FinOps",
+    "Grok Build FinOps",
     day.written,
     "Reporting window 00:00 to 24:00 UTC",
   ],
   factLabels: ["REPORT DATE", "BUSINESS", "DATA SOURCE", "WINDOW (UTC)"],
-  factValues: (day: ReportDay): string[] => [day.date, BUSINESS_ID, "Sample data", day.window],
+  factValues: (day: ReportDay): string[] => [day.date, BUSINESS_LABEL, "Sample data", day.window],
   headings: ["Results for the day", "Where the spend went"],
   columns: [{ label: "Dimension" }, { label: "Leader" }, number("Turns"), number("Cost"), number("Share")],
 } as const;
 
-const PAGE_TITLE = "Cursor FinOps Daily Report";
+const PAGE_TITLE = "Grok Build FinOps Daily Report";
 
 /** The largest amount in a chart fills its track. Every other bar is in proportion. */
 export const FULL_BAR = 259;
@@ -756,13 +764,15 @@ function checkPagination(view: ReportView, pdfPages: readonly PdfPage[], day: Re
     };
     const title = only("page_title");
     if (title !== PAGE_TITLE) findings.push(`page ${page + 1} header reads "${title}", expected "${PAGE_TITLE}"`);
+    // The business is printed by name. Its id is a filter value and is never shown.
     const meta = only("page_meta");
+    const wantedMeta = `${day.date} UTC  |  ${BUSINESS_LABEL}`;
+    if (meta !== wantedMeta) findings.push(`page ${page + 1} header reads "${meta}", expected "${wantedMeta}"`);
     const source = only("footer_source");
-    for (const part of [day.date, BUSINESS_ID]) {
-      if (!meta.includes(part)) findings.push(`page ${page + 1} header "${meta}" is missing ${part}`);
-      if (!source.includes(part)) findings.push(`page ${page + 1} footer "${source}" is missing ${part}`);
+    const wantedSource = `${BUSINESS_LABEL}  |  ${day.date} UTC  |  Source: Sample data`;
+    if (source !== wantedSource) {
+      findings.push(`page ${page + 1} footer reads "${source}", expected "${wantedSource}"`);
     }
-    if (!source.includes("Source: Sample data")) findings.push(`page ${page + 1} footer does not name the data source`);
     const number = only("footer_page");
     if (number !== `Page ${page + 1} of ${view.pages}`) {
       findings.push(`page ${page + 1} footer reads "${number}", expected "Page ${page + 1} of ${view.pages}"`);
@@ -824,10 +834,11 @@ function checkArtifact(first: Buffer, second: Buffer, view: ReportView, pages: r
   return findings;
 }
 
-/** The Slack message must carry the same figures as the PDF. */
-function checkHighlights(highlights: string, expected: Expected): string[] {
+/** The Slack message must carry the same day, business name, and figures as the PDF. */
+function checkHighlights(highlights: string, expected: Expected, day: ReportDay): string[] {
   const topTeam = expected.teams[0];
   const figures = [
+    `FinOps daily · ${day.date} UTC · ${BUSINESS_LABEL}\n`,
     `Turns ${expected.turnCount}`,
     `sessions ${expected.sessionCount}`,
     `Turn spend ${usd(expected.turnSpend)}`,
@@ -839,7 +850,9 @@ function checkHighlights(highlights: string, expected: Expected): string[] {
     `${topTeam?.key ?? "none"} ${usd(topTeam?.cents ?? 0)}`,
     `${usd(expected.ticketSpend)} across ${expected.tickets.length} tickets`,
   ];
-  return figures.filter((figure) => !highlights.includes(figure)).map((figure) => `highlights are missing "${figure}"`);
+  return figures
+    .filter((figure) => !highlights.includes(figure))
+    .map((figure) => `highlights are missing "${figure.trimEnd()}"`);
 }
 
 function checkScenario(designCase: RenderCase, view: ReportView): string[] {
@@ -913,7 +926,7 @@ export async function runCase(designCase: DesignCase, tamper: Tamper = {}): Prom
     { area: "geometry", findings: checkGeometry(view) },
     { area: "pagination", findings: checkPagination(view, pdfPages, day) },
     { area: "artifact", findings: checkArtifact(first.pdf, second.pdf, view, pdfPages) },
-    { area: "highlights", findings: checkHighlights(renderHighlights(report), expected) },
+    { area: "highlights", findings: checkHighlights(renderHighlights(report), expected, day) },
     { area: "scenario", findings: checkScenario(designCase, view) },
   );
   result.metrics = {

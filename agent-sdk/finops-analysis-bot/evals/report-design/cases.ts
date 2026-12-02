@@ -21,6 +21,8 @@ const BUSY_DAY: ReportDay = {
   window: "2026-11-27 00:00 to 2026-11-28 00:00",
 };
 export const BUSINESS_ID = "cursor";
+/** What the report prints for that id. Written out, not read from theme.ts. */
+export const BUSINESS_LABEL = "Grok Build";
 
 /**
  * correct:   ordinary days. Every figure, table, and chart must be right.
