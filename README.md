@@ -24,6 +24,16 @@ Tools and templates for preparing repos and teams to ship work with coding agent
 
 A copyable Cursor skill that audits a repository for what would stop a coding agent: it runs install, build and test in a clean container, plants faults the tests should catch, and seals a leveled report. Copy [`skill/agent-readiness`](software-factory/agent-readiness/skill/agent-readiness) into a repo's `.cursor/skills/` to use it.
 
+## Agent SDK
+
+The Agent SDK lets you define, test, evaluate, and deploy agents as code: a folder of Markdown and TypeScript that combines deterministic code with model judgment, and wakes from events such as pull requests, CI runs, and Slack messages.
+
+### [CI remediation agent](agent-sdk/ci-remediation)
+
+A standalone Agent SDK agent that triages failed pull request CI, delegates fix writing and local test verification to a Cursor Cloud Agent VM, and gates the resulting diff deterministically in host code before opening fix pull requests against the failing branch. Fixes are split into two-way doors that can auto-merge once PR CI is green and one-way doors that wait for human review.
+
+Learn more in the [Agent SDK docs](https://cursor.com/docs/agent-sdk).
+
 ## Cursor SDK
 
 The Cursor SDK is the TypeScript API for running Cursor's coding agent from your own apps, scripts, and workflows. It supports the same agent across local workspaces and cloud runtimes, streams agent events as runs progress, and lets you manage prompts, models, cancellation, artifacts, and conversation state from code.
