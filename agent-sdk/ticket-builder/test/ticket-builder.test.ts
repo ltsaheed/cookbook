@@ -92,6 +92,9 @@ describe("actuate", () => {
 
   it("posts comment, updates labels, and links PR on record without duplicating marked comments", async () => {
     const calls: Array<{ connection: string; tool: string; args: Record<string, unknown> }> = [];
+    const traceAttrs: Array<Record<string, string | number | boolean>> = [];
+    const metricAttrs: Array<Record<string, string | number | boolean>> = [];
+    const logAttrs: Array<Record<string, string | number | boolean>> = [];
     const mcp: HostMcpRegistry = {
       names: () => ["tracker", "writes"],
       listTools: async () => [],
@@ -125,6 +128,11 @@ describe("actuate", () => {
       prefix: "cursor-build",
       mcp,
       tracker: { kind: "jira", readConnection: "tracker", writeConnection: "writes" },
+      telemetry: {
+        setTraceAttributes: (attrs) => traceAttrs.push(attrs),
+        setMetricAttributes: (attrs) => metricAttrs.push(attrs),
+        setLogAttributes: (attrs) => logAttrs.push(attrs),
+      },
     });
 
     assert.deepEqual(result, {
@@ -133,6 +141,9 @@ describe("actuate", () => {
       commented: true,
       remoteLink: "linked",
     });
+    assert.deepEqual(traceAttrs, [{ "ticket.key": "ACME-42", "ticket.action": "record" }]);
+    assert.deepEqual(metricAttrs, [{ "ticket.action": "record" }]);
+    assert.deepEqual(logAttrs, [{ "ticket.key": "ACME-42", "ticket.action": "record" }]);
     assert.deepEqual(
       calls.map((c) => `${c.connection}:${c.tool}`),
       [

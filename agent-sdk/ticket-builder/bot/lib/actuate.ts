@@ -2,6 +2,12 @@ import type { HostMcpCallResult, HostMcpRegistry } from "@grok/agent-sdk";
 import { boundIssueKey } from "./parse-event.js";
 import type { ActuateResult, LabelChange, RemoteLinkResult, TrackerConfig } from "./types.js";
 
+export interface TurnTelemetry {
+  setTraceAttributes(attributes: Record<string, string | number | boolean>): void;
+  setMetricAttributes(attributes: Record<string, string | number | boolean>): void;
+  setLogAttributes(attributes: Record<string, string | number | boolean>): void;
+}
+
 const READ_ISSUE_TOOL = "getJiraIssue";
 const COMMENT_TOOL = "addCommentToJiraIssue";
 const EDIT_TOOL = "editJiraIssue";
@@ -19,6 +25,7 @@ export interface ActuateInput {
   mcp: HostMcpRegistry;
   tracker: TrackerConfig;
   purpose?: "live" | "eval";
+  telemetry?: TurnTelemetry;
 }
 
 export function nextLabels(
@@ -71,13 +78,19 @@ export function nextLabels(
 }
 
 export async function actuate(input: ActuateInput): Promise<ActuateResult> {
+  const issueKey = boundIssueKey(input.continuationKey, input.issueKey);
+  const action =
+    input.change.action === "abort" ? `abort:${input.change.abort}` : input.change.action;
+  input.telemetry?.setTraceAttributes({ "ticket.key": issueKey, "ticket.action": action });
+  input.telemetry?.setMetricAttributes({ "ticket.action": action });
+  input.telemetry?.setLogAttributes({ "ticket.key": issueKey, "ticket.action": action });
+
   if (input.purpose === "eval") {
     return { status: "skipped", reason: "eval" };
   }
   if (input.tracker.kind === "none") {
     return { status: "not_connected" };
   }
-  const issueKey = boundIssueKey(input.continuationKey, input.issueKey);
   const comment = input.comment?.trim() ?? "";
   const marker = commentMarker(input.change, issueKey);
   const postedComment = marker === undefined || comment === "" ? comment : `${comment}\n${marker}`;

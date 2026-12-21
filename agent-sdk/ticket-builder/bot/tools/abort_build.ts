@@ -31,6 +31,7 @@ export default defineTool({
       mcp: ctx.host.mcp,
       tracker,
       purpose: ctx.session.purpose,
+      telemetry: ctx.telemetry,
     });
   },
 });

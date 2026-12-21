@@ -5,4 +5,15 @@ export default defineAgent({
   local: {
     sandbox: true,
   },
+  hosting: {
+    // Add your OTLP collector hostname when enabling hosted telemetry
+    // (for example, "otlp-gateway-prod-us-east-0.grafana.net").
+    egressDomains: [],
+    secretNames: [
+      "JIRA_WEBHOOK_SECRET",
+      "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "OTEL_EXPORTER_OTLP_HEADERS",
+      "OTEL_SERVICE_NAME",
+    ],
+  },
 });
