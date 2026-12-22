@@ -75,7 +75,7 @@ export const agentConfig: AgentConfig = {
   repos: ["acme/checkout", "acme/payments"],
   mode: "fix-pr",
   includeDrafts: false,
-  autoMerge: { enabled: true, method: "squash" },
+  autoMerge: { enabled: false, method: "squash" },
   protectedBranches: ["main", "master", "release/**", "releases/**"],
   fixBranchPrefix: "ci-fix/",
   limits: { ...DEFAULT_LIMITS },
