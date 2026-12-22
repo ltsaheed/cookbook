@@ -102,7 +102,7 @@ Or run `/queue/run` in the playground.
 | Built-in tools | `read`, `grep` | Read the `run/` files and the memory journal. |
 | Schedule | `coverage` | Collect merged pull requests and start the weekday run. |
 | Channel | `queue` | Start a run by hand with `POST /run`, and receive scheduled runs. |
-| Channel | `github` | Provide the read-only GitHub connection. Pull request events are ignored. |
+| Channel | `github` | Provide the read-only GitHub connection. It also collects feedback from pull request events, without starting a model turn. |
 | Hook | `memory` | Journal each turn, so later runs can avoid proposing the same area twice. |
 
 ## Safety
