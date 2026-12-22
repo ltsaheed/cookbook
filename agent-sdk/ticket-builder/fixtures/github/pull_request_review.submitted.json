@@ -1,0 +1,51 @@
+{
+  "action": "submitted",
+  "repository": {
+    "id": 1,
+    "name": "checkout",
+    "full_name": "acme/checkout",
+    "html_url": "https://github.com/acme/checkout",
+    "owner": {
+      "login": "acme",
+      "id": 2
+    },
+    "private": true
+  },
+  "sender": {
+    "login": "bob",
+    "id": 11,
+    "type": "User"
+  },
+  "pull_request": {
+    "number": 101,
+    "title": "Retry failed webhooks",
+    "html_url": "https://github.com/acme/checkout/pull/101",
+    "state": "open",
+    "merged": false,
+    "user": {
+      "login": "alice",
+      "id": 12,
+      "type": "User"
+    },
+    "head": {
+      "ref": "alice/acme-42-add-retry-to-webhook",
+      "sha": "3333333333333333333333333333333333333333"
+    },
+    "base": {
+      "ref": "main",
+      "sha": "2222222222222222222222222222222222222222"
+    }
+  },
+  "review": {
+    "id": 7003,
+    "state": "changes_requested",
+    "body": "The plan missed the timeout setting.",
+    "html_url": "https://github.com/acme/checkout/pull/101#pullrequestreview-7003",
+    "submitted_at": "2026-12-02T12:07:00Z",
+    "user": {
+      "login": "bob",
+      "id": 11,
+      "type": "User"
+    }
+  }
+}

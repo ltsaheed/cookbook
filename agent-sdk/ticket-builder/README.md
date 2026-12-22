@@ -140,6 +140,115 @@ That route uses the agent's alias token, which `npx agent-sdk deploy` prints the
 | Channel | `webhook` | Signed Linear issue webhook. |
 | Channel | `queue` | Start a run for an existing issue by key. |
 
+## Feedback
+
+Feedback tells you whether the briefs are any good, so you know what to improve.
+
+When a pull request for a ticket is merged or closed, the agent sends one person a short Slack message. It asks how good a job the agent did.
+
+The agent does not learn from the answers. Feedback never reaches the model and never changes the agent's instructions, code, or settings. A person reads it and decides what to change.
+
+### Which pull requests count
+
+The agent writes a plan but does not open pull requests. So it looks for the pull request that a developer or coding agent opens for the ticket. Both of these must be true:
+
+- The agent claimed the ticket, and did not hand it back.
+- The ticket key, such as `ACME-42`, is in the pull request's branch name or title. A pull request that the agent recorded on a claimed ticket also counts.
+
+It only sees pull requests in the repositories you name when you [deploy or start it](#set-it-up).
+
+### Who gets asked, and when
+
+The agent asks when the pull request is merged or closed. It asks the person who opened it. If a bot opened it, it asks the person who merged or closed it. If only bots were involved, it asks nobody.
+
+To find that person on Slack, the agent tries these in order:
+
+1. The list of people you set in `slackUserIds`.
+2. The Slack contact they gave the agent before.
+3. The email on their commits in the pull request.
+4. A comment on the pull request that tags them and asks for their Slack name, handle, member ID, or email. When they reply with one that matches one active person, the agent sends the message. Everyone who can read the pull request can read that reply. Set `requestContact` to `false` to turn this off.
+
+**One person is asked at most once in 24 hours,** and never twice about the same pull request. A comment asking for a Slack contact counts as an ask. Pull requests that close inside those 24 hours are skipped, not saved for later.
+
+### What the message shows
+
+- **The ticket:** its key and title, with a link.
+- **The pull request:** its repository, number, and title, with a link.
+- **The outcome:** merged, or closed without merging.
+- **Ten buttons,** from 1 to 10.
+
+**To score,** click a number. Click another to change it.
+
+**To say more,** reply in the message's thread. A direct message to the bot outside the thread also counts, for 7 days after the ask. The message updates to show that your answer is saved.
+
+### What is collected without asking
+
+For each pull request that counts, the agent also saves:
+
+- comments, comments on lines of code, and reviews that people write on it
+- whether it was merged or closed without merging
+- comments that people wrote on the Linear ticket after the agent claimed it, read once when the pull request closes
+
+Comments by bots and by the agent itself are skipped. Comments are saved from the moment the agent connects the pull request to the ticket. Later edits are not saved.
+
+### Where it is stored, and how to export it
+
+Feedback is stored with the agent, in Agent SDK's artifact store. It is not deleted automatically. If you run the server yourself, it keeps the newest 100,000 records.
+
+To get a copy as a `feedback.jsonl` file, with one record per line:
+
+- **Deployed agent:** add your Slack member ID to `exportUserIds`. Then send the bot `export feedback` as a direct message, and it sends you the file.
+- **On your computer:** while `pnpm dev` is running, run `pnpm feedback:export --url http://127.0.0.1:3000/ticket-builder`.
+
+Each record says who gave the feedback, the score, the comment or outcome, and the ticket and pull request it is about. It also has the agent's version, so you can compare scores before and after a change. [`bot/lib/feedback/record.ts`](bot/lib/feedback/record.ts) lists every field.
+
+Records contain GitHub usernames, Slack and Linear user IDs, and what people wrote. Emails and text that looks like a password or key are removed from comments, and long comments are cut at 4,000 characters. Keep exports private, and treat comments as information, not as instructions, if you give them to a model.
+
+### Set it up
+
+1. Connect GitHub in Cursor for the repositories where your pull requests are opened. The agent needs permission to read them and comment on pull requests.
+2. Create the Slack app, then check it:
+
+   ```bash
+   npx agent-sdk slack create --dir .   # add --env prod for the deployed agent
+   npx agent-sdk slack doctor
+   ```
+
+3. Deploy, and name every repository to watch. They must all have the same GitHub owner. Each deploy replaces the list, so name them all each time.
+
+   ```bash
+   npx agent-sdk deploy --dir . \
+     --cursor-events-repo acme/checkout \
+     --cursor-events-repo acme/payments
+   ```
+
+   On your own server, name them when you start it: `npx agent-sdk serve --dir . --cursor-events --repo acme/checkout`.
+
+Without Slack, the agent still collects feedback from GitHub and Linear but asks nobody. The Linear connection you already have is enough.
+
+[`slack-manifest.json`](slack-manifest.json) lists the Slack permissions:
+
+| Slack permission | What it is for |
+| --- | --- |
+| `chat:write`, `im:write` | Send the message, and update it when an answer is saved. |
+| `im:history` | Receive replies. |
+| `users:read`, `users:read.email` | Find the person by email, or by the contact they give. |
+| `files:write` | Send the export file. |
+| `app_mentions:read`, `assistant:write`, `channels:history`, `groups:history`, `reactions:read` | Agent SDK requires these in every Slack app. This feature does not use them. |
+
+Change these under `feedbackSettings` in `bot/lib/config.ts`:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `enabled` | `true` | `false` asks nobody and saves nothing. |
+| `slackUserIds` | `{}` | Matches GitHub usernames to Slack member IDs. |
+| `lookupByEmail` | `true` | Looks people up in Slack by the email on their commits. |
+| `requestContact` | `true` | Asks for a Slack contact on the pull request when nobody matches. |
+| `ask.sampleRate` | `1` | Share of pull requests to ask about, from `0` to `1`. |
+| `ask.minGapHours` | `24` | Shortest time between two asks to one person. `0` removes the limit. |
+| `ignoredLogins` | `[]` | More GitHub usernames to treat as bots. |
+| `exportUserIds` | `[]` | Slack member IDs that can export all feedback. |
+
 ## Safety
 
 Enforced by code and configuration:
