@@ -134,7 +134,7 @@ pnpm eval:smoke   # run evals against a real model (requires Cursor credentials)
 
 ## Telemetry (OTLP)
 
-Once `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the Agent SDK automatically sends OpenTelemetry traces, logs, and token/cost metrics to any compatible OTLP endpoint (see [`.env.example`](.env.example)); when it is unset, export stays off. This telemetry is primarily used for observability, downstream analysis, and feeding agents such as the FinOps analysis agent.
+Once `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the Agent SDK automatically sends OpenTelemetry traces and token-usage metrics to any compatible OTLP endpoint (see [`.env.example`](.env.example)); when it is unset, export stays off. There is no cost metric — cost is estimated from token usage — and logs are only exported when `OTEL_LOGS_EXPORTER=otlp` is also set. This telemetry is primarily used for observability, downstream analysis, and feeding agents such as the FinOps analysis agent.
 
 For local runs:
 
