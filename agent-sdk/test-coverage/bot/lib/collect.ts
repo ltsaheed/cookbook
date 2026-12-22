@@ -11,7 +11,7 @@ import { inWindow, lookbackMs, windowLabel, youngerThan } from "./window.js";
 
 const SCHEDULE = "weekdays";
 const OPEN_PR_WAIT_DAYS = 7;
-const BRANCH_PREFIX = "cursor/tests-";
+export const BRANCH_PREFIX = "cursor/tests-";
 const PAGE = 30;
 // Search indexing trails merges, so each run reaches back past the previous
 // run's start to pick up merges that run could not see yet.
@@ -26,6 +26,11 @@ export type CoverageRun = {
   files: Record<string, string>;
 };
 
+/** Names the one session that every run on a UTC day (`yyyy-mm-dd`) shares. */
+export function runToken(day: string): string {
+  return `test-coverage:${day}`;
+}
+
 export function startRun(
   send: SendMessageFn,
   run: CoverageRun,
@@ -34,7 +39,7 @@ export function startRun(
   return send(run.prompt, {
     auth,
     title: `Test coverage ${run.day}`,
-    continuationToken: `test-coverage:${run.day}`,
+    continuationToken: runToken(run.day),
     admission: "coalesce",
     workspaceFiles: run.files,
   });
