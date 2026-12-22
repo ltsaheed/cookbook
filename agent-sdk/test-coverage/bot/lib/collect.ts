@@ -54,6 +54,7 @@ export function runFromTarget(target: unknown): CoverageRun | undefined {
   if (!isRecord(target.files)) {
     return undefined;
   }
+
   const files: Record<string, string> = {};
   for (const [path, content] of Object.entries(target.files)) {
     if (typeof content !== "string") {
@@ -61,6 +62,7 @@ export function runFromTarget(target: unknown): CoverageRun | undefined {
     }
     files[path] = content;
   }
+
   return { day: target.day, window: target.window, prompt: target.prompt, files };
 }
 
@@ -71,14 +73,17 @@ export async function collectCoverage(
   if (REPOS.length === 0) {
     throw new Error("REPOS is empty");
   }
+
   const lookback = lookbackMs(SCHEDULE, now);
   const window = windowLabel(now, lookback);
   const day = now.toISOString().slice(0, 10);
   const octokit = await host.github.getOctokit();
+
   const sections: string[] = [];
   for (const name of REPOS) {
     sections.push(await collectRepo(octokit, name, now, lookback));
   }
+
   return {
     day,
     window,
@@ -176,6 +181,7 @@ async function collectRepo(
   if (data.repository === null) {
     throw new Error(`repository not found or not accessible: ${name}`);
   }
+
   const waiting = present(data.repository.refs?.nodes)
     .filter((ref) => ref.name.startsWith(BRANCH_PREFIX))
     .flatMap((ref) => present(ref.associatedPullRequests.nodes))
@@ -183,6 +189,7 @@ async function collectRepo(
   if (waiting !== undefined) {
     return [`## ${name}`, "status: waiting", `open: #${waiting.number}`].join("\n");
   }
+
   const lines = [`## ${name}`];
   const merges = present(data.search.nodes).filter((pull) =>
     inWindow(pull.mergedAt, now, searchLookback),
@@ -193,6 +200,7 @@ async function collectRepo(
       `truncated: listed ${data.search.nodes.length} of ${data.search.issueCount} merged pull requests`,
     );
   }
+
   for (const merge of merges) {
     lines.push(
       "",
@@ -204,6 +212,7 @@ async function collectRepo(
         .join(", ")}`,
     );
   }
+
   return lines.join("\n");
 }
 

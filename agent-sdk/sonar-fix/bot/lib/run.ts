@@ -45,6 +45,7 @@ export function recordRunTelemetry(
   if (telemetry === undefined) {
     return;
   }
+
   const targetBranch = run.defaultBranch ?? run.branch;
   const detailAttrs: TelemetryAttributes = {
     "sonar.repo": run.repo,
@@ -52,6 +53,7 @@ export function recordRunTelemetry(
     "sonar.build_id": String(run.buildId),
     "sonar.conclusion": run.conclusion,
   };
+
   telemetry.setTraceAttributes(detailAttrs);
   telemetry.setMetricAttributes({ "sonar.conclusion": run.conclusion });
   telemetry.setLogAttributes(detailAttrs);
@@ -67,6 +69,7 @@ export function fixDecision(
   if (body?.action !== "completed" || run === undefined || repository === undefined) {
     return undefined;
   }
+
   const repo = stringField(repository.full_name);
   const headRepo = stringField(record(run.head_repository)?.full_name);
   const defaultBranch = stringField(repository.default_branch);
@@ -85,10 +88,12 @@ export function fixDecision(
   ) {
     return undefined;
   }
+
   const event = stringField(run.event);
   if (event !== undefined && PR_EVENTS.has(event)) {
     return undefined;
   }
+
   const branch = sourceBranch(rawBranch);
   if (
     branch === "" ||
@@ -99,6 +104,7 @@ export function fixDecision(
   ) {
     return undefined;
   }
+
   const name = stringField(run.name);
   const workflowId = numberField(run.workflow_id);
   const pipeline =
@@ -108,6 +114,7 @@ export function fixDecision(
   if (pipeline === "") {
     return undefined;
   }
+
   return {
     repo,
     headRepo,
@@ -143,6 +150,7 @@ export function fixPrompt(run: FixRun): string {
   if (run.url !== undefined) {
     lines.push(`BUILD_URL: ${run.url}`);
   }
+
   const floor = SEVERITY_FLOORS[SEVERITY_FLOOR];
   const cap = sizeLimit();
   const branches = watchedBranches();
@@ -165,6 +173,7 @@ export function fixPrompt(run: FixRun): string {
     "",
     "This run is the approval to branch, commit, push the fix branch, and open one pull request.",
   );
+
   return lines.join("\n");
 }
 
@@ -180,6 +189,7 @@ export async function approvesWrite(
   if (run.headRepo !== run.repo || run.defaultBranch === undefined) {
     return false;
   }
+
   const spec = `${run.defaultBranch}...${run.sha}`;
   let body: unknown;
   try {
@@ -194,6 +204,7 @@ export async function approvesWrite(
     }
     throw error;
   }
+
   const status = stringField(record(body)?.status);
   return status === "identical" || status === "behind";
 }

@@ -155,6 +155,7 @@ export function parseTurn(value: unknown): TurnRow {
   const record = asRecord(value, "turn");
   const turnId = requiredString(record, "turn_id", "turn");
   const label = `turn ${turnId}`;
+
   const category = oneOf(requiredString(record, "category", label), categoryValues, `${label}.category`);
   const featureKey = optionalString(record, "feature_key", label);
   const bugfixKey = optionalString(record, "bugfix_key", label);
@@ -170,12 +171,15 @@ export function parseTurn(value: unknown): TurnRow {
   if (category !== "bugfix" && bugfixKey) {
     throw new Error(`${label} bugfix_key is only valid when category is bugfix`);
   }
+
   const ticketId = optionalString(record, "ticket_id", label);
   const ticketStatusRaw = optionalString(record, "ticket_status", label);
   if ((ticketId === null) !== (ticketStatusRaw === null)) {
     throw new Error(`${label} ticket_id and ticket_status must both be set or both be null`);
   }
+
   const cost = requiredCost(record, "cost_usd", label);
+
   return {
     turn_id: turnId,
     session_id: requiredString(record, "session_id", label),

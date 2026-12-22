@@ -32,6 +32,7 @@ export default githubChannel({
     if (!watchesRepo(agentConfig, ctx.repository.fullName)) {
       return null;
     }
+
     return {
       task: async ({ send }) => {
         const kv = ctx.host.kv;
@@ -39,6 +40,7 @@ export default githubChannel({
           console.error("[ci-remediation] host KV is unavailable; ignoring workflow_run");
           return;
         }
+
         const octokit = await ctx.github.getOctokit();
         const deps = webhookDeps({
           octokit,
@@ -51,6 +53,7 @@ export default githubChannel({
         if (outcome.kind !== "turn") {
           return;
         }
+
         try {
           await send(outcome.message, {
             title: outcome.title,

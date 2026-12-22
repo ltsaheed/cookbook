@@ -46,6 +46,7 @@ export function parseLinearWebhook(
   if (!isRecord(body)) {
     return { ok: false, reason: "ignored" };
   }
+
   const sentAt = body.webhookTimestamp;
   if (typeof sentAt !== "number" || !(Math.abs(options.nowMs - sentAt) <= REPLAY_WINDOW_MS)) {
     return { ok: false, reason: "stale" };
@@ -53,6 +54,7 @@ export function parseLinearWebhook(
   if (body.type !== "Issue" || !isRecord(body.data) || !labelWasAdded(body, options.label)) {
     return { ok: false, reason: "ignored" };
   }
+
   const issue = buildIssue(body.data);
   if (
     issue === undefined ||
@@ -61,6 +63,7 @@ export function parseLinearWebhook(
   ) {
     return { ok: false, reason: "ignored" };
   }
+
   return { ok: true, issue };
 }
 

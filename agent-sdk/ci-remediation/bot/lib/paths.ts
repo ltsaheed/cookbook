@@ -30,6 +30,7 @@ export function normalizeRepoPath(input: string): PathResult {
   if (input.startsWith("/") || input.endsWith("/")) {
     return { ok: false, reason: "path must be repository-relative and name a file" };
   }
+
   const segments = input.split("/");
   for (const segment of segments) {
     if (segment === "" || segment === "." || segment === "..") {
@@ -46,6 +47,7 @@ export function normalizeRepoPath(input: string): PathResult {
       return { ok: false, reason: "path enters a .git directory" };
     }
   }
+
   return { ok: true, path: segments.join("/") };
 }
 
