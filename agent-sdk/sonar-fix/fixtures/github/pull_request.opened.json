@@ -1,0 +1,48 @@
+{
+  "action": "opened",
+  "repository": {
+    "id": 1,
+    "name": "repo",
+    "full_name": "owner/repo",
+    "html_url": "https://github.com/owner/repo",
+    "default_branch": "main",
+    "owner": {
+      "login": "owner",
+      "id": 2
+    },
+    "private": true
+  },
+  "sender": {
+    "login": "fix-agent[bot]",
+    "id": 12,
+    "type": "Bot"
+  },
+  "pull_request": {
+    "number": 57,
+    "title": "fix related Sonar issues (2) #1001",
+    "html_url": "https://github.com/owner/repo/pull/57",
+    "body": "SONAR_FIX:1001\n\nThis pull request fixes SonarQube issues related to #42. It is not a sweep of old issues.\n\n| Key | Severity | Rule | File | Message | Fix |\n| --- | --- | --- | --- | --- | --- |\n| AY1a2b3c | MAJOR | typescript:S1854 | src/paging.ts:12 | Remove this useless assignment. | Removed it. |\n| AY4d5e6f | CRITICAL | typescript:S3776 | src/orders.ts:48 | Reduce the complexity of this function. | Split it in two. |\n\n<!-- sonar-fix-issues\n{\"projectKey\": \"owner_repo\", \"issues\": [{\"key\": \"AY1a2b3c\", \"severity\": \"MAJOR\", \"rule\": \"typescript:S1854\", \"file\": \"src/paging.ts\", \"line\": 12}, {\"key\": \"AY4d5e6f\", \"severity\": \"CRITICAL\", \"rule\": \"typescript:S3776\", \"file\": \"src/orders.ts\", \"line\": 48}]}\n-->\n",
+    "draft": false,
+    "user": {
+      "login": "fix-agent[bot]",
+      "id": 12,
+      "type": "Bot"
+    },
+    "head": {
+      "ref": "cursor-sonar/gha-build-1001-aaaaaaaa",
+      "sha": "3333333333333333333333333333333333333333",
+      "repo": {
+        "full_name": "owner/repo"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "repo": {
+        "full_name": "owner/repo"
+      }
+    },
+    "state": "open",
+    "merged": false
+  }
+}

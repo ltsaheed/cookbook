@@ -1,3 +1,5 @@
+import type { IFeedbackSettings } from "./feedback/collect.js";
+
 export type SeverityFloor = "blocker" | "critical" | "major";
 
 export type SizeCap = "small" | "medium" | "large";
@@ -31,6 +33,21 @@ export const LINK_WORK_ITEMS: boolean = true;
 export const REQUEST_AUTHOR_REVIEW: boolean = true;
 
 export const MERGED_PR_COMMENT: boolean = false;
+
+/** Where the issue links in feedback messages point. */
+export const SONAR_URL = "https://sonarcloud.io";
+
+/** Who to ask for feedback, how often, and who may export it. */
+export const FEEDBACK: IFeedbackSettings = {
+  enabled: true,
+  slackUserIds: {},
+  lookupByEmail: true,
+  requestContact: true,
+  ask: { sampleRate: 1, minGapHours: 24 },
+  // Cursor cloud agents commit as this GitHub user, which is not marked as a bot.
+  ignoredLogins: ["cursoragent"],
+  exportUserIds: [],
+};
 
 export const SEVERITY_FLOORS: Readonly<Record<SeverityFloor, SeverityFloorVocab>> = {
   blocker: { legacy: ["BLOCKER"], impacts: ["BLOCKER"] },

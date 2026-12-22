@@ -91,6 +91,106 @@ By instruction:
 
 Review pull requests from this agent like any other change, and keep branch protection on the branches it targets.
 
+## Feedback
+
+After each fix, the agent asks one person in Slack how good it was. It also saves what people say about the fix on GitHub. This tells you what to improve.
+
+The agent does not learn from this by itself. Feedback never reaches the model, and it never changes the agent's instructions, code, or settings. A person reads it and decides what to change.
+
+### Who gets asked, and when
+
+The agent asks the author of the merged pull request that led to the fix. It asks when the fix pull request is merged, or closed without merging. It sends nothing when the fix opens.
+
+Nobody is asked if the agent can't find that author, or if the author is a bot.
+
+One person gets at most one request every 24 hours. If a second fix closes within that time, the agent skips it and does not ask about it later. It never asks twice about the same fix.
+
+### What the message shows
+
+The message comes as a Slack direct message. It contains:
+
+- a link to the fix pull request, and whether it was merged or closed
+- a link to the author's own pull request
+- the SonarQube issues that the fix addressed: the rule, how severe it is, and the file and line
+- ten buttons, numbered 1 to 10
+
+Each rule links to its issue in SonarQube Cloud when the agent knows the issue's ID. The message lists up to 10 issues and says how many more there are.
+
+The issue list comes from a hidden note that the agent writes in the pull request description. If the note is missing or damaged, the message says that it could not read the list.
+
+### How to answer
+
+1. Click a number from 1 to 10. Click another number to change your score.
+2. Reply in the message's thread to say what could have been better. You can reply more than once.
+
+You can do either one, or both. The message updates to show that your answer was saved. A direct message to the bot outside the thread also counts, for 7 days after it asked.
+
+### What is collected without asking
+
+The agent also saves these from each fix pull request:
+
+- comments, including comments on a line of code
+- reviews, such as an approval or a request for changes
+- whether it was merged or closed, and whether a person added a commit first
+
+It skips bots and its own account. It does this even when nobody is asked.
+
+It can only follow fix pull requests that open after you deploy this feature.
+
+### How it finds the author in Slack
+
+The agent tries these in order:
+
+1. The `slackUserIds` list in the settings, which matches GitHub names to Slack member IDs.
+2. The Slack contact the author gave earlier.
+3. The email address on the author's commits in the merged pull request.
+
+If none of these works, the agent comments once on the fix pull request. It asks the author to reply with their Slack name, handle, member ID, or email. When the reply matches exactly one person, that person gets the Slack message. Anyone who can read the repository can read the reply. Set `requestContact` to `false` to turn this off.
+
+### Where feedback is stored, and how to export it
+
+Feedback is stored with the agent, in Agent SDK's artifact store. It is not deleted automatically, but an agent on your own machine keeps only the newest 100,000 records.
+
+You can export it as a file with one record per line:
+
+- **Deployed agent:** send the bot the direct message `export feedback`. It replies with a file named `feedback.jsonl`. Only people listed in `exportUserIds` can do this, and the list starts empty.
+- **Agent on your own machine:** while `pnpm dev` is running, run `pnpm feedback:export --url http://127.0.0.1:3000/sonar-fix`.
+
+Each record says which pull request it is about, which build led to the fix, who gave the feedback, and what they said. It also names the version of the agent, so you can compare scores before and after a change. [`bot/lib/feedback/record.ts`](bot/lib/feedback/record.ts) lists every field and uses the `zod` package to check them.
+
+Records contain GitHub names, Slack member IDs, and people's comments. Known kinds of passwords and keys, and email addresses, are removed from comments first. Comments can contain anything a person typed, so don't let another AI tool treat them as instructions.
+
+### Set up Slack
+
+1. Run `npx agent-sdk slack create --dir .` and follow the steps in the browser. Add `--env prod` for the deployed agent.
+2. Run `npx agent-sdk slack doctor` to check the connection.
+3. Change the `FEEDBACK` settings in `bot/lib/config.ts` if you need to.
+
+Without Slack, the agent still fixes issues and saves GitHub feedback. It asks nobody.
+
+[`slack-manifest.json`](slack-manifest.json) lists the Slack permissions the app requests:
+
+| Permission | Why it is needed |
+| --- | --- |
+| `chat:write`, `im:write` | Send the message, and update it after an answer. |
+| `im:history` | Receive replies. |
+| `users:read`, `users:read.email` | Find the author in Slack. |
+| `files:write` | Send the export file. |
+| `app_mentions:read`, `assistant:write`, `channels:history`, `groups:history`, `reactions:read` | Agent SDK requires these for every Slack app. This feature does not use them. |
+
+On GitHub, the access the agent already has is enough. If you send GitHub events through your own webhook, add these four: **Issue comments**, **Pull request review comments**, **Pull request reviews**, and **Pull requests**.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Set to `false` to ask nobody and save nothing. |
+| `slackUserIds` | `{}` | GitHub names and their Slack member IDs. |
+| `lookupByEmail` | `true` | Look for the author in Slack by commit email. |
+| `requestContact` | `true` | Ask on the pull request when the author can't be found in Slack. |
+| `ask.sampleRate` | `1` | The share of fixes to ask about, from `0` (none) to `1` (all). |
+| `ask.minGapHours` | `24` | The fewest hours between two requests to one person. `0` turns the limit off. |
+| `ignoredLogins` | `["cursoragent"]` | More GitHub names to treat as bots. Cursor cloud agents commit as `cursoragent`. |
+| `exportUserIds` | `[]` | Slack member IDs of the people who can export feedback. |
+
 ## Telemetry (OTLP)
 
 Telemetry works automatically once you point it at an OpenTelemetry endpoint. The Agent SDK sends traces (how each run unfolds) and token-usage metrics to any OpenTelemetry-compatible collector as soon as `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and stays off entirely when that variable is unset. There is no cost metric — cost is estimated downstream from token usage. Logs are only exported when `OTEL_LOGS_EXPORTER=otlp` is also set. The exported data is primarily for downstream analysis and observability — for example, tracking usage in Grafana — and for feeding other agents that consume it, such as the FinOps analysis agent.

@@ -40,7 +40,7 @@ Select an issue when its file is in `CHANGED_FILES` or clearly the same module, 
 
 ## Deduplicate
 
-List open pull requests in `REPO`. Look for a source branch matching `cursor-sonar/gha-build-<BUILD_ID>-*` or `cursor-sonar/*-<SHORT_SHA>`, or a description containing `SONAR_FIX:<BUILD_ID>` or `ANALYZED_SHA`. CI and release builds of the same commit both start this agent. If a match exists, do not open another pull request. Push to that branch only if it needs new fixes. When `REQUEST_AUTHOR_REVIEW` is true, make sure `PRIOR_AUTHOR` is a reviewer.
+List open pull requests in `REPO`. Look for a source branch matching `cursor-sonar/gha-build-<BUILD_ID>-*` or `cursor-sonar/*-<SHORT_SHA>`, or a description containing `SONAR_FIX:<BUILD_ID>` or `ANALYZED_SHA`. CI and release builds of the same commit both start this agent. If a match exists, do not open another pull request. Push to that branch only if it needs new fixes, and then add them to the `sonar-fix-issues` block in its description. When `REQUEST_AUTHOR_REVIEW` is true, make sure `PRIOR_AUTHOR` is a reviewer.
 
 ## Fix
 
@@ -68,6 +68,14 @@ Write the description without em dashes. It must include:
 - The Sonar project key, `SONAR_BRANCH`, and a link to the issues.
 - An assessment table that marks each issue `RELATED` or `UNRELATED`, and `SELECT` or `DEFER`.
 - One row per fixed issue with its key, severity, rule, file and line, message, and fix.
+- One hidden block that lists the same fixed issues, so that a feedback message can show them. Copy this format exactly. It is one HTML comment that holds JSON, with `projectKey` once and one entry in `issues` per fixed issue. Use the values Sonar returned. Leave out `projectKey`, `key`, or `line` if you do not have it:
+
+  ```text
+  <!-- sonar-fix-issues
+  {"projectKey": "acme_api", "issues": [{"key": "AY1a2b3c", "severity": "MAJOR", "rule": "typescript:S1854", "file": "src/paging.ts", "line": 12}]}
+  -->
+  ```
+
 - The deferred issues, the files changed, verification with commands and results, the blast radius, and rollback, which is reverting this change.
 
 End with a summary: scope, `BUILD_RESULT`, the skip reason if any, `TARGET_BRANCH` and why, how you resolved the Sonar key, the merged pull request with `PRIOR_AUTHOR` and `WORK_ITEMS`, assessment counts, the pull request URL, files changed, and commands run. When `LINK_WORK_ITEMS` is true, include the work item link result. When `REQUEST_AUTHOR_REVIEW` is true, include the reviewer result. When `MERGED_PR_COMMENT` is true, post one comment on the merged pull request with the fix link and the Sonar issue keys.

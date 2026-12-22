@@ -2,6 +2,8 @@ import { SessionBusyError } from "@grok/agent-sdk";
 import { telemetry } from "@grok/agent-sdk/telemetry";
 import { defaultGitHubAuth, githubChannel } from "@grok/agent-sdk/channels/github";
 import { defaultBranchIsWatched, watchedBranches } from "../lib/config.js";
+import { FEEDBACK_WEBHOOK_EVENTS } from "../lib/feedback/github-events.js";
+import { collectFeedback, rememberBuildForFeedback } from "../lib/feedback-setup.js";
 import { REPOS, watches } from "../lib/repos.js";
 import {
   approvesWrite,
@@ -17,8 +19,13 @@ export default githubChannel({
     permissions: "contents-write",
   },
   continuation: "github.none/v2",
+  webhookEvents: ["workflow_run", ...FEEDBACK_WEBHOOK_EVENTS],
   deliverReplies: false,
-  onPullRequest: () => null,
+  progress: { reactions: false },
+  onPullRequest: collectFeedback,
+  onComment: collectFeedback,
+  // Reviews have no hook of their own.
+  onEvent: collectFeedback,
   onWorkflowRun: (ctx, run) => {
     const decision = fixDecision(ctx.payload, watches);
     if (
@@ -41,6 +48,7 @@ export default githubChannel({
         }
 
         recordRunTelemetry(telemetry, decision);
+        await rememberBuildForFeedback(ctx.host.kv, decision);
 
         try {
           const session = await send(fixPrompt(decision), {

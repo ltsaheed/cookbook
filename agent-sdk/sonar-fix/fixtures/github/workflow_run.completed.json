@@ -1,0 +1,36 @@
+{
+  "action": "completed",
+  "repository": {
+    "id": 1,
+    "name": "repo",
+    "full_name": "owner/repo",
+    "html_url": "https://github.com/owner/repo",
+    "default_branch": "main",
+    "owner": {
+      "login": "owner",
+      "id": 2
+    },
+    "private": true
+  },
+  "sender": {
+    "login": "bob",
+    "id": 11,
+    "type": "User"
+  },
+  "workflow_run": {
+    "id": 1001,
+    "run_number": 42,
+    "name": "CI",
+    "workflow_id": 12,
+    "event": "push",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head_branch": "main",
+    "html_url": "https://github.com/owner/repo/actions/runs/1001",
+    "head_repository": {
+      "full_name": "owner/repo"
+    },
+    "pull_requests": []
+  }
+}
