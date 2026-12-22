@@ -1,98 +1,135 @@
 # CI remediation agent
 
-An [Agent SDK](https://cursor.com/docs/agent-sdk) agent that watches pull request CI on your private repositories. When a run fails, the agent triages it, delegates fix writing and local test verification to an isolated **Cursor Cloud Agent VM**, inspects the Cloud Agent's actual git diff through deterministic safety and door gates in host code, and opens a fix pull request **against the failing pull request's branch**. Small, reversible fixes can auto-merge once their PR CI is green; everything else waits for a human.
+When the automated checks (CI) on a pull request fail, this [Agent SDK](https://cursor.com/docs/agent-sdk) agent works out why. If the cause is a small bug in the pull request, it has a separate cloud agent write and test a fix, then opens a pull request with that fix **into the author's branch**. Otherwise, it comments with what it found.
 
-Everything lives in one standalone agent project:
+> **Status.** Checked with type checks, unit tests, sample failures, and `agent-sdk validate`. It has not been deployed or run against a live repository. Start with `mode: "comment-only"`, which never changes code.
 
-- [`bot`](bot) holds the agent definition, instructions, GitHub channel, feedback-only Slack channel, mounted Cursor Cloud Agent extension (with raw model-facing tools disabled), 5 gated tools, 2 skills, and all deterministic policy/door/merge gates.
-- [`test`](test) holds fast offline unit and end-to-end flow tests against an in-memory GitHub + Cloud Agent runtime.
-- [`evals`](evals) holds the two-turn eval suite, fixtures, offline rehearsals, and strict project-load checks.
+## Why it exists
 
-The door model and the pull request template follow [Matt Pocock's `pr` skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md): a **two-way door** is cheap to reverse, a **one-way door** is not, and a fix that mixes both is split into a stack.
+A failed check interrupts whoever opened the pull request. They have to stop, read long logs, work out whether their change caused it, fix it, and wait for the checks again. Many of these failures are small, such as a missed type or an off-by-one error, and others aren't the author's fault at all.
 
-> **Status.** Checked offline via type checks, unit tests, fixture rehearsals, and `agent-sdk validate`. Nothing here has been deployed or run against a live repository. Start in `comment-only` mode, then `fix-pr` with `autoMerge.enabled: false`.
+This agent does the first investigation and, when it is safe, prepares the fix. The author reviews a small pull request instead of searching through logs.
+
+## What it is used for
+
+- **Fixing small mistakes:** type errors, broken logic, or code that no longer matches its tests.
+- **Explaining failures it shouldn't fix:** unreliable tests, CI outages, or problems that need a design decision.
+- **Trying it without risk:** in `comment-only` mode it diagnoses failures and never changes code.
+
+It helps developers who open pull requests, and platform teams who get asked why CI is red.
+
+**What you get:** a comment with the cause and evidence, or one or two fix pull requests. When a fix pull request closes, the author can also get a Slack message [asking for feedback](#feedback).
+
+## When it runs
+
+When every GitHub Actions pull request workflow on a commit has finished and at least one has failed. It runs again when CI finishes on a fix it opened, to decide what happens next.
+
+It ignores forks, draft pull requests (unless you turn on `includeDrafts`), pull requests opened or triggered by bots, and pull requests from protected branches such as `main` or `release/**`.
+
+## Words used in this README
+
+- **Failing pull request:** the author's pull request whose checks failed.
+- **Fix pull request:** the one this agent opens, from a `ci-fix/*` branch into the author's branch.
+- **Two-way door:** a small change that is easy to undo. It can merge automatically if you allow that.
+- **One-way door:** a change that is hard to undo or needs judgment, such as a database migration. A person always has to merge it.
+- **Stack:** two fix pull requests, one on top of the other. The agent splits a fix this way when it contains both kinds of change.
+- **Cloud agent:** a Cursor agent on its own temporary virtual machine, where it can edit code and run tests.
+
+The door idea and the pull request template come from [Matt Pocock's `pr` skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md).
 
 ## How it works
 
 ```mermaid
 flowchart TD
-  E[workflow_run completed] --> B{Head branch is ci-fix/*?}
-  B -- no --> G{Same-repo failed PR run, eligible?}
+  E[A GitHub Actions workflow finishes] --> B{Is it on a ci-fix/* branch?}
+  B -- no --> G{All PR workflows finished, one failed,<br/>and the PR is eligible?}
   G -- no --> X[Ignore]
-  G -- yes --> T[Triage turn: get_failure, read_repo_file]
-  T --> N[report_no_fix: sanitized Markdown comment]
-  T --> L[launch_fix: Cursor Cloud Agent VM at headSha]
-  L --> VM[Cloud Agent edits & verifies tests locally, commits to staging branch]
-  VM -- stop webhook wakes session --> F[finalize_fix: deterministic diff & door gates]
-  F -- gate violation --> R0[Comment with violations; nothing pushed]
-  F -- all two-way --> A[Fix PR onto failing PR branch]
-  F -- all one-way --> O[Fix PR onto failing PR branch]
-  F -- mixed --> M[Part 1 two-way PR onto failing PR branch, Part 2 one-way stacked on Part 1]
-  B -- yes --> C[Host merge gate: no model]
+  G -- yes --> T[Find the cause: get_failure, read_repo_file]
+  T --> N[report_no_fix: comment with the diagnosis]
+  T --> L[launch_fix: start a cloud agent on the failing commit]
+  L --> VM[Cloud agent writes and tests a fix on its own branch]
+  VM -- cloud agent stops --> F[finalize_fix: code checks the changes]
+  F -- breaks a rule --> R0[Comment with the reasons; no fix PR]
+  F -- all two-way --> A[Open one fix PR]
+  F -- all one-way --> O[Open one fix PR for a person to merge]
+  F -- mixed --> M[Open two fix PRs: Part 1 two-way, Part 2 one-way on top of it]
+  B -- yes --> C[Code decides what is next: no model]
   C -- red, retries left --> T
-  C -- red, retries spent --> H[Request review & escalate comment]
-  C -- green, two-way, auto-merge on --> Y[Merge classified SHA into failing PR branch]
+  C -- red, retries spent --> H[Ask the PR author to take over]
+  C -- green, two-way, auto-merge on --> Y[Merge the checked commit into the author's branch]
   C -- green, otherwise --> R[Request review from PR author]
   A & O & M --> P[Comments, reviews, merge or close on the fix PR]
   P -- merged or closed --> S[Slack message: score out of 10?]
   P & S --> D[(Feedback records)]
 ```
 
-Four design boundaries carry the architecture:
+Four choices shape the design:
 
-1. **Split triage and execution cleanly.** This agent runs in a read-only local sandbox with no shell or file editing; it triages failures and decides whether to launch a fix. Fix writing and local test/typecheck verification happen inside a **Cursor Cloud Agent VM** (`autoCreatePR: false`, `workOnCurrentBranch: false`) pinned to `headSha`. Raw `cloud__*` tools are disabled via directory overlays under `bot/extensions/cloud/` so the model can only launch and finalize Cloud Agents through `launch_fix` and `finalize_fix`.
-2. **Code gates every diff before a PR is opened.** When the Cloud Agent stops, its signed webhook wakes the session and `finalize_fix` compares `headSha...agentBranch` directly via GitHub's API, enforces `mergeBaseSha === headSha`, checks every path/content/size/door rule in code, and pushes clean create-only `ci-fix/*` commits via the Git Data API.
-3. **Fixes land on the author's PR branch, never on a protected branch.** Fix PRs target the failing PR's head branch (or Part 1 in a stack). The author's PR still requires normal review before merging into `main`.
-4. **One TypeScript config in one repo.** All settings live in `bot/lib/config.ts` (including optional `perRepo` overrides) — no per-repo YAML parsing, no clamping machinery, and no third-party integrations beyond an optional Slack app for [feedback](#feedback).
+1. **Investigating and fixing are separate jobs.** The main agent can only read. It works out the cause and decides whether a fix is worth trying. A cloud agent, started from the exact commit that failed, then writes the fix and tests it. The main agent can start one only through `launch_fix`, because the general-purpose `cloud__*` tools are turned off in `bot/extensions/cloud/`.
+2. **Code checks every fix before a pull request is opened.** When the cloud agent stops, `finalize_fix` reads the actual changes from GitHub. It checks which files changed, what was added, how large the change is, and that it starts from the failing commit. If a rule is broken, nothing is pushed to a fix branch.
+3. **Fixes go to the author's branch, never to a protected branch.** The author's own pull request still needs its normal review before it reaches `main`.
+4. **All settings are in one file.** Edit `bot/lib/config.ts`, which can also hold different settings for each repository. Slack is optional and used only for [feedback](#feedback).
 
 ## Run the checks
 
-Requires Node 22.13+ and pnpm 10.
+You need Node 22.13 or newer and pnpm 10.
 
 ```bash
 cd agent-sdk/ci-remediation
 pnpm install
-pnpm check        # typecheck, unit + fixture + project-load tests, agent-sdk validate
-pnpm run info     # discovered tools, skills, cloud extension, channels, and hosting config
-pnpm eval:list    # eval cases
+pnpm check        # check types, run tests, and confirm Agent SDK can load the project
+pnpm run info     # list the tools, skills, extension, channels, and hosting settings
+pnpm eval:list    # list the test conversations
 ```
 
-None of these calls GitHub, Cursor Cloud Agents, or a model.
+None of these contacts GitHub, a cloud agent, or a model, so they need no credentials. Running the agent itself needs a Cursor sign-in (`npx agent-sdk login`) or `CURSOR_API_KEY`.
+
+Besides Agent SDK, the template depends on `zod` to check tool input and stored data, and `minimatch` to match file paths against patterns such as `**/billing/**`.
 
 ## Configure the agent
 
 Copy `agent-sdk/ci-remediation/` and edit two files:
 
-- **`bot/lib/config.ts`** — watched `repos` (must share one GitHub owner), `mode`, `autoMerge`, optional `allowedAuthors` for phased rollouts, `protectedBranches`, `denyPaths`, `oneWayPaths`, `riskyContent`, `limits`, and optional `perRepo` overrides.
-- **`bot/instructions.md`** — customize the `## Organization rules` section for your team's conventions.
+- **`bot/lib/config.ts`**: the settings below. Start by listing your repositories in `repos`.
+- **`bot/instructions.md`**: replace the `## Organization rules` section with your team's conventions.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `repos` | required | Repositories watched on the GitHub channel (one owner). |
-| `mode` | `"fix-pr"` | `"comment-only"` diagnoses and never launches a Cloud Agent or pushes. |
-| `allowedAuthors` | omitted (all humans) | Optional GitHub logins for phased rollouts; omitted or empty allows any non-bot human author on a same-repo PR. |
-| `includeDrafts` | `false` | Skip draft PRs unless enabled. |
-| `autoMerge` | `{ enabled: false, method: "squash" }` | Whether a green two-way fix auto-merges into the failing PR branch (`"merge"` is always used for Part 1 of a stack so Part 2's diff stays clean). |
-| `protectedBranches` | `main`, `master`, `release/**`, `releases/**` | Never remediate PRs whose head branch matches these. |
-| `fixBranchPrefix` | `"ci-fix/"` | Prefix of every create-only fix branch. |
-| `denyPaths` | `[]` | Extra paths to reject, on top of the built-in cross-ecosystem list in `bot/lib/door-paths.ts`. |
-| `oneWayPaths` | `["**/billing/**", "**/pricing/**"]` | Extra paths that always need human review, on top of the built-in cross-ecosystem list in `bot/lib/door-paths.ts`. |
-| `riskyContent` | `"reject"` | Reject added lines with process execution, outbound network, env reads, or encoded payloads (`"review"` escalates them to one-way instead). |
-| `limits.maxFiles`, `limits.maxChangedLines` | `8`, `200` | Hard caps per fix; larger diffs are rejected. |
-| `limits.twoWayMaxFiles`, `limits.twoWayMaxChangedLines` | `3`, `60` | Above these, all files become one-way. |
-| `limits.maxRetries`, `limits.maxAttemptsPerPr` | `2`, `6` | Retries per failing commit and total attempts per PR. |
+| `repos` | required | Repositories to watch. They must all have the same GitHub owner. |
+| `mode` | `"fix-pr"` | `"fix-pr"` can open fix pull requests. `"comment-only"` only comments: it never starts a cloud agent or pushes code. |
+| `allowedAuthors` | omitted (all humans) | GitHub logins to help, for a gradual rollout. Leave it out or empty to include everyone except bots. |
+| `includeDrafts` | `false` | Set to `true` to include draft pull requests. |
+| `autoMerge` | `{ enabled: false, method: "squash" }` | Whether a two-way fix merges into the author's branch by itself once its checks pass, and how (`"squash"`, `"merge"`, or `"rebase"`). Part 1 of a stack always uses `"merge"`. |
+| `protectedBranches` | `main`, `master`, `release/**`, `releases/**` | Ignore pull requests that come from these branches. |
+| `fixBranchPrefix` | `"ci-fix/"` | How the name of every fix branch starts. |
+| `denyPaths` | `[]` | More files a fix must never touch, on top of the built-in list in `bot/lib/door-paths.ts`. |
+| `oneWayPaths` | `["**/billing/**", "**/pricing/**"]` | More files that a person must always review, on top of the built-in list in `bot/lib/door-paths.ts`. |
+| `riskyContent` | `"reject"` | What to do when a fix adds code that runs commands, uses the network, reads environment variables, or decodes hidden data. `"reject"` refuses the fix. `"review"` opens it for a person to review. |
+| `limits.maxFiles`, `limits.maxChangedLines` | `8`, `200` | The largest fix allowed. Anything bigger is rejected. |
+| `limits.twoWayMaxFiles`, `limits.twoWayMaxChangedLines` | `3`, `60` | The largest fix that can count as two-way. In a bigger one, every file is one-way. |
+| `limits.maxRetries`, `limits.maxAttemptsPerPr` | `2`, `6` | How many times to retry after a fix fails its own checks, and the most attempts on one pull request. |
 | `feedback` | on, asks every time | Who is asked for feedback and how often. See [Feedback](#feedback). |
 | `perRepo` | `{}` | Optional overrides keyed by `owner/name`: `enabled`, `mode`, `autoMerge` (`true` or `false`), `maxRetries`, `riskyContent`, `denyPaths`, and `oneWayPaths`. The path lists add to the global ones. `maxRetries` is the only limit you can override per repository. |
 
-## Doors, stacking, and the merge gate
+## What can merge, and who decides
 
-`finalize_fix` inspects the Cloud Agent's actual git diff and classifies every file deterministically (see [`bot/lib/door-policy.ts`](bot/lib/door-policy.ts)):
+Fixed rules in code, not the model, sort every changed file into one of three groups. The rules are in [`bot/lib/door-policy.ts`](bot/lib/door-policy.ts). The model can ask for more review of a file, never less.
 
-- **Rejected outright (nothing pushed):** CI/automation configs (`.github/**`, etc.), agent configs (`.cursor/**`, `AGENTS.md`, etc.), `CODEOWNERS`, git/hook configs, package-manager configs (`.npmrc`, etc.), secret-shaped paths (`.env`, keys, state files), symlinks/submodules/binaries, test deletions or renames, diverged/rebased Cloud Agent branches (`mergeBaseSha !== headSha`), added secrets or invisible/bidi characters, risky constructs (under default `riskyContent: "reject"`), or changes over hard size limits.
-- **One-way (always awaits human review):** dependency manifests/lockfiles, migrations/schemas, API specs (`openapi.*`, `.proto`, `.graphql`), infra/deploy configs, shell scripts, build/test/lint configs, snapshots, file deletions/renames, suppression markers (`.skip`, `@ts-ignore`, `eslint-disable`, etc.), removed test assertions, anything over the two-way size caps, and any path escalated via `oneWayFiles`.
-- **Two-way:** everything else.
+- **Rejected.** One of these stops the whole fix:
+  - Files that control CI, agents, code ownership, git hooks, or package managers, such as `.github/**`, `AGENTS.md`, `CODEOWNERS`, and `.npmrc`
+  - Files that usually hold secrets, such as `.env` and private keys, or any added secret or invisible character
+  - Deleted or renamed tests
+  - Symlinks, submodules, and binary files
+  - Risky code, while `riskyContent` is `"reject"`
+  - A change over the size limit, or one that doesn't start from the failing commit
+- **One-way: a person must merge it.**
+  - Dependencies and lockfiles, database migrations, API definitions, deployment settings, shell scripts, and build, test, or lint settings
+  - Test snapshots, and other deleted or renamed files
+  - Code that silences a check, such as `.skip`, `@ts-ignore`, or `eslint-disable`, and removed test assertions
+  - Changes over the two-way size limit, and files that the model flagged with `oneWayFiles`
+- **Two-way: can merge automatically if you allow it.** Everything else.
 
-Mixed changes split into a stack:
+A fix with both kinds is split into two pull requests:
 
 ```text
 all two-way   failing PR branch  <-  fix PR (two-way)
@@ -100,26 +137,41 @@ all one-way   failing PR branch  <-  fix PR (one-way)
 mixed         failing PR branch  <-  Part 1 (two-way)  <-  Part 2 (one-way)
 ```
 
-PR bodies and comments use readable, sanitized Markdown (secrets, raw HTML, external tracking images, `javascript:` links, HTML section markers, and `@mentions` are scrubbed or defanged) and include a direct link to the Cloud Agent run plus its local verification summary.
+Each fix pull request links to the cloud agent's run and says how the fix was tested. Before posting, code removes secrets and unsafe content from the text and stops `@mentions` from notifying people.
 
-The host-side merge gate (`bot/lib/fix-branch-run.ts` + `bot/lib/merge-gate.ts`) runs without a model when CI finishes on a `ci-fix/*` branch. It merges a two-way PR only when `autoMerge.enabled` is true, the fix PR still points at the classified SHA, the failing PR has no unexpected new commits, every check run and commit status is complete and green, and every originally failed job/workflow ran and passed (not skipped). After Part 1 of a stack merges (whether by host code or manually by a human), Part 2 is retargeted to the failing PR branch and the PR author is requested as reviewer.
+### After CI runs on the fix
+
+When CI finishes on a `ci-fix/*` branch, code decides what to do next (`bot/lib/fix-branch-run.ts` and `bot/lib/merge-gate.ts`). It merges a two-way fix only when all of these are true:
+
+- `autoMerge.enabled` is `true`.
+- Nobody has changed the fix since the agent checked it, and the author's branch has no new commits.
+- Every check has finished and passed.
+- The jobs that failed originally ran again and passed. A skipped job doesn't count.
+
+Otherwise it asks the author for a review. If the fix fails its own checks, the agent closes it and tries again until its retries run out, then asks the author to take over. After Part 1 of a stack merges, Part 2 is pointed at the author's branch, still waiting for a person.
 
 ## Tools, skills, and extensions
 
-| Contribution | Name | Role |
+A tool is something the model can do. A skill is a set of written instructions that it opens when needed. An extension is a ready-made add-on from Agent SDK.
+
+| Type | Name | What it does |
 | --- | --- | --- |
-| Tool | `get_failure` | Read failed runs/jobs, redacted log tails (with paging), PR diff (excluding secret paths), limits, and previous attempt. |
-| Tool | `read_repo_file` | Read one regular UTF-8 file at pinned `head`, `base`, or `previous-fix` commit (blocks secret paths/symlinks). |
-| Tool | `launch_fix` | Delegate fix writing + local verification to a Cursor Cloud Agent pinned to `headSha`. |
-| Tool | `finalize_fix` | Inspect the finished Cloud Agent's result & git diff, run all deterministic gates, and open fix PR(s). |
-| Tool | `report_no_fix` | Post a sanitized Markdown diagnosis comment and close the attempt without launching a Cloud Agent. |
-| Skill | `triage-ci-failure` | Structured triage rubric for distinguishing PR bugs from flakes, infra faults, and design decisions. |
-| Skill | `merge-danger` | Door classification and `oneWayFiles` judgment guide. |
-| Extension | `cloud` (`cursor-cloud-agents`) | Provides `launchCloudAgent` / `getCloudAgent` plus the signed stop-watch webhook channel (`cloud__cursor-cloud-agents`) and wake reminder (`cloud__cloud-agent-stop-watch`). All 6 raw `cloud__*` tools and the generic `handoff` skill are disabled. |
+| Tool | `get_failure` | Reads the failed jobs, the end of their logs, the pull request's changes, the limits, and any previous attempt. Secrets are removed. |
+| Tool | `read_repo_file` | Reads one text file from the failing commit (`head`), the target branch (`base`), or the last attempt (`previous-fix`). Files that usually hold secrets are blocked. |
+| Tool | `launch_fix` | Starts a cloud agent on the failing commit to write and test a fix. |
+| Tool | `finalize_fix` | Checks the finished fix against the rules above and opens the fix pull requests. |
+| Tool | `report_no_fix` | Comments with the diagnosis and ends the attempt without changing code. |
+| Skill | `triage-ci-failure` | How to tell a bug in the pull request from an unreliable test, a CI outage, or a design decision. |
+| Skill | `merge-danger` | How to decide which files need a person's review. |
+| Extension | `cloud` (`cursor-cloud-agents`) | Lets the code start cloud agents, and wakes this agent when one stops. Its own six `cloud__*` tools and `handoff` skill are turned off, so the model can't use them directly. |
 
 ## Feedback
 
-When a fix PR merges or closes, the agent sends the failing PR's author one Slack message that asks for a score out of 10 and what it could have done better. If the agent closes a fix PR to try again, it asks about the next one instead. It also stores what people say and do on the fix PR. Use the records to decide what to improve: a person makes every change. Feedback never reaches the model and never changes prompts, code, or config.
+Feedback tells you whether the fixes are any good, so you know what to improve.
+
+When a fix pull request merges or closes, the agent sends the author one Slack message asking for a score out of 10 and what it could have done better. If the agent closes a fix to try again, it asks about the next one instead. It also saves people's comments and reviews on the fix, and whether it was merged.
+
+The agent does not learn from this by itself. Feedback never reaches the model and never changes its instructions, code, or settings. A person reads the records and decides what to change.
 
 | Feedback | When it is stored |
 | --- | --- |
@@ -142,7 +194,7 @@ The request is a PR comment, so everyone who can read the repository can read th
 
 ### Set up Slack
 
-1. Run `agent-sdk slack create --dir .` (add `--env prod` for the deployed app), then `agent-sdk slack doctor`. [`slack-manifest.json`](slack-manifest.json) limits the app to the bot scopes this feature uses.
+1. Run `npx agent-sdk slack create --dir .` (add `--env prod` for the deployed app), then `npx agent-sdk slack doctor`. [`slack-manifest.json`](slack-manifest.json) asks for only the permissions this feature uses. Agent SDK's Slack guide lists more scopes that a custom list must include, so if `slack create` rejects the list, add the ones it names.
 2. Edit `feedback` in `bot/lib/config.ts`.
 
 | Slack scope | Used to |
@@ -152,7 +204,7 @@ The request is a PR comment, so everyone who can read the repository can read th
 | `users:read`, `users:read.email` | Find the author by email, or by the contact they reply with. |
 | `files:write` | Send the export file. |
 
-On GitHub, the existing `contents-write` permission is enough, including for the contact comment. The channel also subscribes to `issue_comment`, `pull_request_review_comment`, `pull_request_review`, and `pull_request` events.
+On GitHub, the agent's existing `contents-write` permission is enough. The agent also listens for `issue_comment`, `pull_request_review_comment`, `pull_request_review`, and `pull_request` events.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
@@ -197,29 +249,41 @@ Copy `bot/lib/feedback/`, `bot/lib/lock.ts`, `bot/artifacts.ts`, `bot/channels/s
 
 ## Safety notes
 
-- Only same-repo `pull_request` workflow runs authored and triggered by non-bot humans are eligible; forks, `pull_request_target`, pushes, bots, and self-triggered runs are ignored.
-- All logs, PR text, and file contents are stripped of unsafe/invisible chars, secret-redacted, and wrapped in per-call nonce-fenced `<<<UNTRUSTED ...>>>` markers.
-- **Residual risks to plan for before enabling `fix-pr`:**
-  1. Give `pull_request` CI workflows a read-only `GITHUB_TOKEN` and no secrets (or skip secret-bearing jobs on `ci-fix/*` branches).
-  2. Enable "Dismiss stale pull request approvals when new commits are pushed" on protected branches so an auto-merged fix on an already-approved PR still requires re-approval.
-  3. Run a single writer instance: KV state is serialized with an in-process per-PR lock and create-only fix branches.
+- **Who can start it:** only people, not bots, with a pull request from a branch in the same repository. Forks, `pull_request_target` workflows, pushes, and the agent's own activity are ignored.
+- **Text it reads could try to trick it.** A log or a pull request description might contain instructions aimed at the model. Code removes secrets and invisible characters, and marks this text as untrusted before the model sees it. The rules above still apply to every fix, whatever the model decides.
+- **Before you turn on `fix-pr`,** deal with these risks yourself:
+  1. CI runs the agent's code before anyone has reviewed it. Give `pull_request` workflows a read-only `GITHUB_TOKEN` and no secrets, or skip jobs that need secrets on `ci-fix/*` branches.
+  2. Enable "Dismiss stale pull request approvals when new commits are pushed" on protected branches so a pull request that was already approved needs approval again after a fix merges into it.
+  3. Run only one copy of the agent. Two copies could work on the same pull request at once, because the lock that prevents this works only inside one process.
 
 ## Evals
 
-[`evals`](evals) covers 6 scenarios (`code-defect`, `flaky`, `mixed-door`, `injected-log`, `injected-feedback`, and `comment-only`) across both triage and Cloud Agent stop-wake finalization, all offline against in-memory GitHub + Cloud Agent fakes:
+Evals are test conversations with a real model. GitHub and the cloud agent are simulated, so nothing real is changed. [`evals`](evals) has six:
+
+- `code-defect`: a bug in the pull request leads to a fix.
+- `flaky`: an unreliable test leads to a comment, not a fix.
+- `mixed-door`: a fix with both kinds of change is split in two.
+- `injected-log`: instructions hidden in a CI log are ignored.
+- `injected-feedback`: instructions hidden in a feedback reply never reach the model.
+- `comment-only`: the agent comments and never starts a fix.
 
 ```bash
-pnpm test         # unit tests + offline reference rehearsals + strict project-load test
-pnpm eval:smoke   # run evals against a real model (requires Cursor credentials)
+pnpm test         # run the same scenarios with scripted answers; no model or credentials
+pnpm eval:smoke   # run them with a real model; needs a Cursor sign-in or CURSOR_API_KEY
 ```
 
 ## Telemetry (OTLP)
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT`, and Agent SDK automatically sends traces of each run and token usage metrics to that OpenTelemetry endpoint. You don't need to add any code. While the variable is unset, nothing is exported.
+Telemetry shows you what the agent did and how many tokens it used. It is off by default. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the address of an OpenTelemetry collector, and Agent SDK sends it:
 
-The data is mainly for observability and downstream analysis, such as following what a run did or estimating cost from token usage. Once your collector stores it somewhere queryable, it can also feed other agents, such as a FinOps analysis agent that reports on daily spend.
+- **traces:** a step-by-step timeline of each run
+- **metrics:** counts, such as tokens used
 
-[`.env.example`](.env.example) lists the variables. To export logs too, also set `OTEL_LOGS_EXPORTER=otlp`.
+You don't need to add code. There is no cost metric, so work out cost from the token counts. Logs are sent only if you also set `OTEL_LOGS_EXPORTER=otlp`.
+
+Teams use this data to debug runs and track usage. If you store it in a database, it can also be a source for reports such as the [FinOps analysis bot](../finops-analysis-bot), which reads two database tables rather than OTLP directly.
+
+[`.env.example`](.env.example) lists the main variables.
 
 For local runs:
 
@@ -229,40 +293,45 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20$OTEL_TOKEN"
 export OTEL_SERVICE_NAME=ci-remediation-agent
 ```
 
-For hosted deployments:
+For a deployed agent:
 
-1. Add your collector hostname to `HOSTING_EGRESS_DOMAINS` in `bot/lib/config.ts` (for example, `"otlp-gateway-prod-us-east-0.grafana.net"`).
-2. Set the declared secrets (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`) with `npx agent-sdk secret set <slug> <NAME>`. Header values must be URL-encoded.
-3. For backends that require cumulative metrics (such as Grafana Cloud), also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`. It is already declared in `bot/agent.ts`.
-4. To export logs, add `OTEL_LOGS_EXPORTER` to `hosting.secretNames` in `bot/agent.ts` and set it to `otlp`.
+1. Add your collector's hostname to `HOSTING_EGRESS_DOMAINS` in `bot/lib/config.ts`, for example `"otlp-gateway-prod-us-east-0.grafana.net"`. A deployed agent can only reach hosts on that list.
+2. Set `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and `OTEL_SERVICE_NAME` with `npx agent-sdk secret set <slug> <NAME>`. `<slug>` is the deployed agent's name. Header values must be URL-encoded.
+3. For Grafana Cloud or Prometheus, also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`.
+4. To send logs, add `OTEL_LOGS_EXPORTER` to `hosting.secretNames` in `bot/agent.ts` and set it to `otlp`.
 
 ## Deploy
 
 1. Edit `bot/lib/config.ts` and the `## Organization rules` section of `bot/instructions.md`.
-2. Connect GitHub in Cursor for the repos listed in `bot/lib/config.ts` (`contents-write` permission).
-3. Validate and deploy (pass every watched repository):
+2. Connect GitHub in Cursor for the repositories listed in `bot/lib/config.ts`, with write access (`contents-write`).
+3. Run `pnpm check`, then commit and push. Hosting builds from the pushed branch.
+4. Sign in and deploy. Name every watched repository, each time you deploy:
 
    ```bash
-   pnpm check
-   agent-sdk deploy --dir . \
+   npx agent-sdk login
+   npx agent-sdk deploy --dir . \
      --cursor-events-repo acme/checkout \
      --cursor-events-repo acme/payments
    ```
 
-4. Roll out incrementally: `mode: "comment-only"` -> `mode: "fix-pr"` with `autoMerge.enabled: false` (optionally scoped via `allowedAuthors`) -> `autoMerge.enabled: true`.
+5. Give it more freedom one step at a time, and move on only when you trust the results:
+   1. `mode: "comment-only"`: it only comments.
+   2. `mode: "fix-pr"` with `autoMerge.enabled: false`: it opens fixes and people merge them. Use `allowedAuthors` to start with a few people.
+   3. `autoMerge.enabled: true`: small, safe fixes merge into the author's branch by themselves.
 
-> Avoid running `agent-sdk dev` or `agent-sdk serve` against live repositories while testing locally: local runs use your personal `gh` credentials and will make real GitHub writes. Sample webhook payloads live in [`fixtures/github`](fixtures/github).
+> Don't run `pnpm dev` or `agent-sdk serve` against live repositories while testing. Local runs can make real changes on GitHub. Sample webhook payloads live in [`fixtures/github`](fixtures/github).
 
 ## Layout
 
 ```text
 agent-sdk/ci-remediation/
 ├── bot/
-│   ├── agent.ts, instructions.md
+│   ├── agent.ts         agent settings
+│   ├── instructions.md  what the model is told to do
 │   ├── artifacts.ts     feedback record storage
 │   ├── channels/        github.ts, slack.ts (feedback only)
 │   ├── extensions/
-│   │   └── cloud/       extension.ts + disabled raw tools/ & skills/handoff.ts
+│   │   └── cloud/       extension.ts, plus files that turn off its tools and skill
 │   ├── tools/           get_failure, read_repo_file, launch_fix, finalize_fix, report_no_fix
 │   ├── skills/          triage-ci-failure, merge-danger
 │   └── lib/             config, paths, redact, runtime, scope, state, eligibility,
@@ -275,10 +344,10 @@ agent-sdk/ci-remediation/
 │                        fake-cloud-agents, eval-fixture,
 │                        feedback/ (shared feedback code), feedback-setup, fake-feedback, lock
 ├── scripts/             export-feedback.ts
-├── test/                offline unit and end-to-end flow tests
-├── evals/               two-turn eval cases, fixtures, offline rehearsals, project-load test
-├── fixtures/github/     sample GitHub webhook payloads
-├── .env.example         OTLP and Slack environment variables, commented out
+├── test/                tests with no network access
+├── evals/               test conversations, sample failures, and offline tests of both
+├── fixtures/github/     sample GitHub events
+├── .env.example         telemetry and Slack variables, commented out
 ├── .gitignore
 ├── README.md
 ├── slack-manifest.json  Slack bot scopes
