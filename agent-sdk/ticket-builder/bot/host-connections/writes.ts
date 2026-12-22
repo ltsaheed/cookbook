@@ -2,6 +2,6 @@ import { defineConnection } from "@grok/agent-sdk/connections";
 
 export default defineConnection({
   cursorAccount: true,
-  servers: ["Jira"],
-  tools: ["addCommentToJiraIssue", "editJiraIssue", "addTeamworkGraphContext"],
+  servers: ["Linear", "Linear MCP"],
+  tools: ["save_comment", "save_issue"],
 });

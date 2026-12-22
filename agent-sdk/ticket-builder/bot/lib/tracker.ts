@@ -1,7 +1,7 @@
 import type { TrackerConfig } from "./types.js";
 
 const tracker: TrackerConfig = {
-  kind: "jira",
+  kind: "linear",
   readConnection: "tracker",
   writeConnection: "writes",
 };

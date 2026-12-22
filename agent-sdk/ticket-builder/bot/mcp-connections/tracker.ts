@@ -2,14 +2,7 @@ import { defineConnection } from "@grok/agent-sdk/connections";
 
 export default defineConnection({
   cursorAccount: true,
-  servers: ["Jira"],
+  servers: ["Linear", "Linear MCP"],
   advertiseTools: true,
-  tools: [
-    "getAccessibleAtlassianResources",
-    "getJiraIssue",
-    "searchJiraIssuesUsingJql",
-    "getJiraIssueRemoteIssueLinks",
-    "getJiraProjectIssueTypesMetadata",
-    "getJiraIssueTypeMetaWithFields",
-  ],
+  tools: ["get_issue", "list_comments", "get_document"],
 });

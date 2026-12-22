@@ -9,9 +9,9 @@ export type LabelChange =
 
 export type TrackerConfig =
   | { kind: "none" }
-  | { kind: "jira"; readConnection: string; writeConnection: string };
+  | { kind: "linear"; readConnection: string; writeConnection: string };
 
-export type RemoteLinkResult = "skipped" | "linked" | "failed";
+export type PullRequestLinkResult = "skipped" | "linked" | "failed";
 
 export type ActuateResult =
   | { status: "skipped"; reason: "eval" }
@@ -21,5 +21,5 @@ export type ActuateResult =
       status: "acted";
       labels: string[];
       commented: boolean;
-      remoteLink: RemoteLinkResult;
+      pullRequestLink: PullRequestLinkResult;
     };

@@ -11,7 +11,6 @@ export default defineTool({
     issueKey: z
       .string()
       .describe("Issue key, such as ENG-123. Ignored when this run already names an issue."),
-    cloudId: z.string().describe("Jira cloud id from the issue read."),
     mode: z.enum(["drop", "restore"]),
     comment: z
       .string()
@@ -20,12 +19,11 @@ export default defineTool({
         "What is missing, or why this ticket is not buildable. The tool appends the step marker and skips the post when that marker is already on the issue.",
       ),
   }),
-  async execute({ issueKey, cloudId, mode, comment }, ctx) {
+  async execute({ issueKey, mode, comment }, ctx) {
     return actuate({
       change: { action: "abort", abort: mode },
       issueKey,
       continuationKey: ctx.session.continuationKey,
-      cloudId,
       comment,
       prefix: buildSettings.labelPrefix,
       mcp: ctx.host.mcp,

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Proposes how to implement one Jira ticket.",
+  "description": "Proposes how to implement one Linear issue.",
   "packageManager": "pnpm@10.9.0",
   "engines": {
     "node": ">=22.13.0"
