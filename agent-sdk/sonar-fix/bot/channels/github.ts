@@ -16,6 +16,7 @@ export default githubChannel({
     repos: REPOS,
     permissions: "contents-write",
   },
+  continuation: "github.none/v2",
   deliverReplies: false,
   onPullRequest: () => null,
   onWorkflowRun: (ctx, run) => {

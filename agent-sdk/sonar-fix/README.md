@@ -48,13 +48,10 @@ cd agent-sdk/sonar-fix
 pnpm install
 pnpm check        # typecheck, unit tests, agent-sdk validate
 pnpm run info     # discovered connections, channels, and hosting config
+pnpm eval:list    # eval cases
 ```
 
-None of these calls GitHub, SonarQube Cloud, or a model. To run the smoke evals against a model:
-
-```bash
-npx agent-sdk eval
-```
+None of these calls GitHub, SonarQube Cloud, or a model.
 
 ## Configure the agent
 
@@ -78,7 +75,7 @@ By default, this agent watches `owner/repo`. Edit three files before deploying:
 | `REQUEST_AUTHOR_REVIEW` | `true` | Request review from the merged PR's author. |
 | `MERGED_PR_COMMENT` | `false` | Post a comment on the merged PR with the fix link and Sonar issue keys. |
 
-## Permissions & safety
+## Safety
 
 Enforced by code and credentials:
 
@@ -114,19 +111,29 @@ For hosted deployments (`npx agent-sdk deploy`):
 
 The GitHub channel tags each accepted workflow run with `sonar.repo`, `sonar.branch`, `sonar.build_id`, and `sonar.conclusion` on traces and logs, and `sonar.conclusion` on metrics.
 
-## Setup & deploy
+## Evals
 
-1. Connect GitHub in Cursor for the repositories to watch (`contents-write` permission) and configure a GitHub repository or organization webhook for **Workflow runs**.
-2. Connect SonarQube in Cursor to SonarQube Cloud, with your organization key and a token that can browse the projects your workflows analyze.
-3. Sign in to Cursor (or set `CURSOR_API_KEY`) and run locally or deploy to Cursor hosting:
+[`evals`](evals) covers two smoke cases (`no-build` and `no-issues`):
+
+```bash
+pnpm eval:list    # list eval cases offline
+pnpm eval:smoke   # run smoke evals against a real model (requires Cursor credentials)
+```
+
+## Deploy
+
+1. Edit `bot/lib/repos.ts`, `bot/lib/config.ts`, and `bot/instructions.md`.
+2. Connect GitHub in Cursor for the repositories to watch (`contents-write` permission) and configure a GitHub repository or organization webhook for **Workflow runs**.
+3. Connect SonarQube in Cursor to SonarQube Cloud, with your organization key and a token that can browse the projects your workflows analyze.
+4. Sign in to Cursor (`npx agent-sdk login` or set `CURSOR_API_KEY`), run `pnpm check`, commit and push your changes before deploying, and deploy:
 
    ```bash
-   npx agent-sdk login
+   pnpm check
    pnpm dev                  # run server locally
-   npx agent-sdk deploy      # deploy to Cursor hosting
+   npx agent-sdk deploy --dir .
    ```
 
-The agent's server runs on your machine under `pnpm dev`, or on Cursor hosting after `npx agent-sdk deploy`. The fixes run on a Cursor cloud VM: a checkout of the repository at the analyzed commit.
+The agent's server runs on your machine under `pnpm dev`, or on Cursor hosting after `npx agent-sdk deploy --dir .`. The fixes run on a Cursor cloud VM: a checkout of the repository at the analyzed commit.
 
 ## Layout
 
@@ -140,6 +147,7 @@ agent-sdk/sonar-fix/
 ├── test/                  sonar-fix.test.ts (offline unit & telemetry tests)
 ├── evals/                 evals.config.ts, fix.eval.ts
 ├── .env.example           OTLP environment variable template
+├── .gitignore
 ├── package.json
 ├── pnpm-lock.yaml
 ├── tsconfig.json
