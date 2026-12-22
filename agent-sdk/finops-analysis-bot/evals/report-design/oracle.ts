@@ -5,69 +5,87 @@
  * report's own sums and formatters, an eval could not catch a bug in them.
  */
 
-export type RawToolCall = {
-  name: string;
-  cost_usd: string;
-  outcome: "success" | "failure";
+import { z } from "zod";
+
+const ticketFields = {
+  ticket_id: z.string().nullable(),
+  ticket_status: z.enum(["in_progress", "failed", "done", "cancelled"]).nullable(),
 };
+const outcomeSchema = z.enum(["success", "failure"]);
+const rawToolCallSchema = z.object({
+  name: z.string(),
+  cost_usd: z.string(),
+  outcome: outcomeSchema,
+});
+export type RawToolCall = z.infer<typeof rawToolCallSchema>;
 
-export type RawTurn = {
-  turn_id: string;
-  session_id: string;
-  business_id: string;
-  started_at: string;
-  model: string;
-  input_tokens: number;
-  output_tokens: number;
+export const rawTurnSchema = z.object({
+  turn_id: z.string(),
+  session_id: z.string(),
+  business_id: z.string(),
+  started_at: z.string(),
+  model: z.string(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cost_usd: z.string(),
+  team: z.string(),
+  category: z.enum(["feature", "bugfix", "investigation", "other"]),
+  feature_key: z.string().nullable(),
+  bugfix_key: z.string().nullable(),
+  ...ticketFields,
+  outcome: outcomeSchema,
+  tool_calls: rawToolCallSchema.array(),
+});
+export type RawTurn = z.infer<typeof rawTurnSchema>;
+
+export const rawSessionSchema = z.object({
+  session_id: z.string(),
+  business_id: z.string(),
+  started_at: z.string(),
+  model: z.string(),
+  cost_usd: z.string(),
+  team: z.string(),
+  outcome: outcomeSchema,
+  turn_count: z.number(),
+  ...ticketFields,
+});
+export type RawSession = z.infer<typeof rawSessionSchema>;
+
+export interface IRawDay {
+  day: string;
   cost_usd: string;
-  team: string;
-  category: "feature" | "bugfix" | "investigation" | "other";
-  feature_key: string | null;
-  bugfix_key: string | null;
-  ticket_id: string | null;
-  ticket_status: "in_progress" | "failed" | "done" | "cancelled" | null;
-  outcome: "success" | "failure";
-  tool_calls: RawToolCall[];
-};
+  failure_cost_usd: string;
+}
 
-export type RawSession = {
-  session_id: string;
-  business_id: string;
-  started_at: string;
-  model: string;
-  cost_usd: string;
-  team: string;
-  outcome: "success" | "failure";
-  turn_count: number;
-  ticket_id: string | null;
-  ticket_status: "in_progress" | "failed" | "done" | "cancelled" | null;
-};
+export interface ILine {
+  key: string;
+  cents: number;
+  count: number;
+}
 
-export type Line = { key: string; cents: number; count: number };
-export type ModelLine = Line & { input: number; output: number };
-export type Ranked = { id: string; cents: number; model: string };
-export type FailureLine = { id: string; model: string; team: string; ticket: string; cents: number };
-
-export type Expected = {
+export interface IExpected {
   turnCount: number;
   sessionCount: number;
   turnSpend: number;
   sessionSpend: number;
-  highestTurn: Ranked | null;
-  highestSession: Ranked | null;
-  models: ModelLine[];
-  categories: Line[];
-  features: Line[];
-  bugfixes: Line[];
-  teams: Line[];
-  tools: Line[];
-  failures: FailureLine[];
+  inputTokens: number;
+  outputTokens: number;
+  highestTurn: ILine | undefined;
+  highestSession: ILine | undefined;
+  models: ILine[];
+  categories: ILine[];
+  features: ILine[];
+  bugfixes: ILine[];
+  teams: ILine[];
+  tools: ILine[];
+  /** One line per failed turn, with its team. */
+  failures: (ILine & { team: string })[];
   failureSpend: number;
   failureSessionCount: number;
   failureSessionSpend: number;
-  tickets: Line[];
+  tickets: ILine[];
   ticketSpend: number;
-};
+}
 
 /** Decimal USD string to whole cents. The third decimal rounds half up. */
 export function cents(usd: string): number {
@@ -111,11 +129,11 @@ function order(left: { key: string; cents: number }, right: { key: string; cents
   if (left.cents !== right.cents) {
     return right.cents - left.cents;
   }
-  return left.key < right.key ? -1 : left.key > right.key ? 1 : 0;
+  return left.key < right.key ? -1 : 1;
 }
 
-function group(entries: readonly { key: string; cents: number }[]): Line[] {
-  const lines: Line[] = [];
+function group(entries: readonly { key: string; cents: number }[]): ILine[] {
+  const lines: ILine[] = [];
   for (const entry of entries) {
     const line = lines.find((item) => item.key === entry.key);
     if (line) {
@@ -128,31 +146,15 @@ function group(entries: readonly { key: string; cents: number }[]): Line[] {
   return lines.sort(order);
 }
 
-function top(rows: readonly Ranked[]): Ranked | null {
-  const sorted = [...rows].sort((left, right) =>
-    order({ key: left.id, cents: left.cents }, { key: right.id, cents: right.cents }),
-  );
-  return sorted[0] ?? null;
-}
-
 function total(rows: readonly { cents: number }[]): number {
   return rows.reduce((sum, row) => sum + row.cents, 0);
 }
 
-export function expectedFor(rawTurns: readonly RawTurn[], rawSessions: readonly RawSession[]): Expected {
+export function expectedFor(rawTurns: readonly RawTurn[], rawSessions: readonly RawSession[]): IExpected {
   const turns = rawTurns.map((row) => ({ ...row, cents: cents(row.cost_usd) }));
   const sessions = rawSessions.map((row) => ({ ...row, cents: cents(row.cost_usd) }));
   const failed = turns.filter((row) => row.outcome === "failure");
   const failedSessions = sessions.filter((row) => row.outcome === "failure");
-
-  const models = group(turns.map((row) => ({ key: row.model, cents: row.cents }))).map((line) => {
-    const rows = turns.filter((row) => row.model === line.key);
-    return {
-      ...line,
-      input: rows.reduce((sum, row) => sum + row.input_tokens, 0),
-      output: rows.reduce((sum, row) => sum + row.output_tokens, 0),
-    };
-  });
 
   const ticketIds = [...new Set(turns.flatMap((row) => (row.ticket_id ? [row.ticket_id] : [])))];
   const tickets = ticketIds
@@ -170,9 +172,11 @@ export function expectedFor(rawTurns: readonly RawTurn[], rawSessions: readonly 
     sessionCount: sessions.length,
     turnSpend: total(turns),
     sessionSpend: total(sessions),
-    highestTurn: top(turns.map((row) => ({ id: row.turn_id, cents: row.cents, model: row.model }))),
-    highestSession: top(sessions.map((row) => ({ id: row.session_id, cents: row.cents, model: row.model }))),
-    models,
+    inputTokens: turns.reduce((sum, row) => sum + row.input_tokens, 0),
+    outputTokens: turns.reduce((sum, row) => sum + row.output_tokens, 0),
+    highestTurn: group(turns.map((row) => ({ key: row.turn_id, cents: row.cents })))[0],
+    highestSession: group(sessions.map((row) => ({ key: row.session_id, cents: row.cents })))[0],
+    models: group(turns.map((row) => ({ key: row.model, cents: row.cents }))),
     categories: group(turns.map((row) => ({ key: row.category, cents: row.cents }))),
     features: group(
       turns.flatMap((row) =>
@@ -189,14 +193,8 @@ export function expectedFor(rawTurns: readonly RawTurn[], rawSessions: readonly 
       turns.flatMap((row) => row.tool_calls.map((call) => ({ key: call.name, cents: cents(call.cost_usd) }))),
     ),
     failures: failed
-      .map((row) => ({
-        id: row.turn_id,
-        model: row.model,
-        team: row.team,
-        ticket: row.ticket_id ?? "none",
-        cents: row.cents,
-      }))
-      .sort((left, right) => order({ key: left.id, cents: left.cents }, { key: right.id, cents: right.cents })),
+      .map((row) => ({ key: row.turn_id, cents: row.cents, count: 1, team: row.team }))
+      .sort(order),
     failureSpend: total(failed),
     failureSessionCount: failedSessions.length,
     failureSessionSpend: total(failedSessions),

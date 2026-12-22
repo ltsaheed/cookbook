@@ -1,9 +1,6 @@
-FinOps daily · 2026-11-29 UTC · Grok Build
-Turns 9 · sessions 5
-Turn spend $22.15 · avg turn $2.4611 · avg session $4.4300
-Highest turn turn_0004 $6.50 (grok-4.7)
-Highest session ses_0002 $9.50
-Turn failures $10.50 (47.4% of turn spend)
-Top team agents $9.50
-In-progress to failure $15.50 across 2 tickets
-PDF attached.
+*FinOps Report - 2026-11-29* (Grok Build, UTC day)
+Total spend: $22.15 across 9 turns and 5 sessions
+Failed spend: $10.50 (47.4% of total)
+Top team: agents $9.50 (42.9% of total)
+Top anomaly: ticket T-200 went from in progress to failure, $9.50 over 2 turns
+Charts are in this thread.

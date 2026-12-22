@@ -1,20 +1,44 @@
+import { renderChartPng } from "./chart-png.js";
+import { renderChartSvg } from "./chart-svg.js";
 import { loadConfig, type FinopsConfig } from "./config.js";
-import { utcDayWindow } from "./dates.js";
 import { canonicalJson, sha256 } from "./hash.js";
 import { renderHighlights } from "./highlights.js";
+import { computeReport, type IDailyReport } from "./metrics.js";
 import { formatUsd } from "./money.js";
-import { computeReport, type DailyReport } from "./metrics.js";
-import { renderPdf } from "./pdf.js";
-import { bySessionId, byTurnId, parseSession, parseTurn, type SessionRow, type TurnRow } from "./rows.js";
+import {
+  bySessionId,
+  byTurnId,
+  parseDailySpend,
+  parseSession,
+  parseTurn,
+  type IDailySpendRow,
+  type SessionRow,
+  type TurnRow,
+} from "./rows.js";
 import { runQueryScript } from "./run-script.js";
+import { buildSections, type IReportSection } from "./sections.js";
 
-export type ReportArtifacts = {
-  report: DailyReport;
-  pdf: Buffer;
-  pageCount: number;
+export interface IRenderedSection extends Omit<IReportSection, "chart"> {
+  /** Such as `01-spend-by-team.png`. */
+  fileName: string;
+  svg: string;
+  png: Buffer;
+}
+
+export interface IRenderedReport {
+  /** The parent Slack message. */
   highlights: string;
-  pdfSha256: string;
-};
+  sections: IRenderedSection[];
+  /**
+   * Hash of every posted text and every chart's SVG. PNG bytes are left out,
+   * because they can differ between CPU types for the same chart.
+   */
+  reportSha256: string;
+}
+
+export interface IReportArtifacts extends IRenderedReport {
+  report: IDailyReport;
+}
 
 export type LoadSummary = {
   reportDate: string;
@@ -25,35 +49,43 @@ export type LoadSummary = {
   contentSha256: string;
 };
 
-/**
- * One computed DailyReport feeds both the PDF and the Slack highlights.
- * A later page view should render this same object.
- */
+/** One computed report feeds the parent message, every reply, and every chart. */
 export async function buildDailyArtifacts(
   reportDate: string,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<ReportArtifacts> {
+): Promise<IReportArtifacts> {
   const config = loadConfig(env);
   const turns = await loadTurns(reportDate, env);
   const sessions = await loadSessions(reportDate, env);
-  const window = utcDayWindow(reportDate);
+  const history = await loadHistory(reportDate, env);
   const report = computeReport({
     reportDate,
     businessId: config.businessId,
     source: config.source,
-    windowStart: window.start,
-    windowEnd: window.end,
     turns: turns.rows,
     sessions: sessions.rows,
+    history,
   });
-  const rendered = await renderPdf(report);
+  return { report, ...renderReport(report) };
+}
+
+export function renderReport(report: IDailyReport): IRenderedReport {
   const highlights = renderHighlights(report);
+  const sections = buildSections(report).map(({ chart, ...section }, index) => {
+    const svg = renderChartSvg(chart);
+    const number = String(index + 1).padStart(2, "0");
+    return {
+      ...section,
+      fileName: `${number}-${section.id.replaceAll("_", "-")}.png`,
+      svg,
+      png: renderChartPng(svg),
+    };
+  });
+  const posted = sections.map(({ title, summary, altText, svg }) => ({ title, summary, altText, svg }));
   return {
-    report,
-    pdf: rendered.pdf,
-    pageCount: rendered.pageCount,
     highlights,
-    pdfSha256: sha256(rendered.pdf),
+    sections,
+    reportSha256: sha256(canonicalJson({ highlights, sections: posted })),
   };
 }
 
@@ -70,6 +102,11 @@ export async function loadSessions(
   const payload = await runQueryScript("query-sessions.ts", reportDate, env);
   const rows = payload.rows.map(parseSession).sort(bySessionId);
   return summarize(payload.reportDate, payload.businessId, payload.source, rows, rows.reduce((sum, row) => sum + row.cents, 0));
+}
+
+async function loadHistory(reportDate: string, env: NodeJS.ProcessEnv): Promise<IDailySpendRow[]> {
+  const payload = await runQueryScript("query-daily-spend.ts", reportDate, env);
+  return payload.rows.map(parseDailySpend);
 }
 
 function summarize<T>(

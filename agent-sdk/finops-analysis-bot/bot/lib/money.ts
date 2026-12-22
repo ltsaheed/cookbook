@@ -24,6 +24,14 @@ export function decimalToCents(value: string): number {
   return sign * rounded;
 }
 
+/** Integer cents as a plain decimal string, the form a cost has in a row. */
+export function centsToDecimal(cents: number): string {
+  assertCents(cents);
+  const absolute = Math.abs(cents);
+  const fraction = String(absolute % 100).padStart(2, "0");
+  return `${cents < 0 ? "-" : ""}${Math.floor(absolute / 100)}.${fraction}`;
+}
+
 export function formatUsd(cents: number): string {
   assertCents(cents);
   const sign = cents < 0 ? "-" : "";
@@ -80,4 +88,9 @@ export function formatCount(value: number): string {
     parts.unshift(digits.slice(Math.max(0, index - 3), index));
   }
   return sign + parts.join(",");
+}
+
+/** "1 turn", "2 turns", "1,200 turns". */
+export function countOf(value: number, noun: string): string {
+  return `${formatCount(value)} ${noun}${value === 1 ? "" : "s"}`;
 }

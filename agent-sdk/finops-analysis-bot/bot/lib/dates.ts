@@ -4,6 +4,21 @@ export type UtcWindow = {
 };
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TREND_DAYS = 7;
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
 
 export function assertReportDate(reportDate: string): void {
   const match = DATE.exec(reportDate);
@@ -38,37 +53,26 @@ export function previousUtcReportDate(now: Date): string {
   return start.toISOString().slice(0, 10);
 }
 
-export function reportInstant(reportDate: string): Date {
+/** The report day and the days before it, oldest first. */
+export function trendDays(reportDate: string): string[] {
   assertReportDate(reportDate);
-  return new Date(`${reportDate}T20:00:00.000Z`);
+  return Array.from({ length: TREND_DAYS }, (_, index) => {
+    const day = new Date(`${reportDate}T00:00:00.000Z`);
+    day.setUTCDate(day.getUTCDate() - (TREND_DAYS - 1 - index));
+    return day.toISOString().slice(0, 10);
+  });
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
-
-/** "Sunday, 29 November 2026". Built by hand so no locale data can change it. */
-export function longUtcDate(reportDate: string): string {
-  assertReportDate(reportDate);
-  const day = new Date(`${reportDate}T00:00:00.000Z`);
-  return `${WEEKDAYS[day.getUTCDay()]}, ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]} ${day.getUTCFullYear()}`;
+/** The trend days before the report day. The report day comes from its own turn rows. */
+export function priorTrendWindow(reportDate: string): UtcWindow {
+  const start = new Date(`${trendDays(reportDate)[0]}T00:00:00.000Z`);
+  return { start: start.toISOString(), end: utcDayWindow(reportDate).start };
 }
 
-/** "2026-11-29 00:00" from an ISO instant such as a window bound. */
-export function minuteLabel(iso: string): string {
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+/** "Nov 29". Built by hand so no locale data can change it. */
+export function shortUtcDate(day: string): string {
+  assertReportDate(day);
+  return `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
 }
 
 export function readDateArg(argv: readonly string[]): string {

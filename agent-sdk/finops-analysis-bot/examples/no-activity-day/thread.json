@@ -1,0 +1,44 @@
+[
+  {
+    "section": "spend_by_team",
+    "file": "01-spend-by-team.png",
+    "summary": "*Spend by team*\nNo turns ran on this day.",
+    "altText": "Spend by team chart, 2026-11-28. No turns ran on this day.",
+    "svgSha256": "21b27e3f80bf5dcc1f31c468f17fe44d7f9f47eb28fa88d6688f2afab32a84e5"
+  },
+  {
+    "section": "spend_by_model",
+    "file": "02-spend-by-model.png",
+    "summary": "*Spend by model*\nNo turns ran on this day.",
+    "altText": "Spend by model chart, 2026-11-28. No turns ran on this day.",
+    "svgSha256": "f5a1c163d0198e0464f17961aee8d4839562de87a3cb8333b7157b9043bfb5ad"
+  },
+  {
+    "section": "spend_by_work_type",
+    "file": "03-spend-by-work-type.png",
+    "summary": "*Spend by work type*\nNo turns ran on this day.",
+    "altText": "Spend by work type chart, 2026-11-28. No turns ran on this day.",
+    "svgSha256": "cc4c181475fd180a72100f983564bc31a320784f73701a2aaaf0822685ac2c28"
+  },
+  {
+    "section": "failures_and_tickets",
+    "file": "04-failures-and-tickets.png",
+    "summary": "*Failures and top tickets*\n0 failed turns: $0.00, 0.0% of turn spend.\n0 tickets went from in progress to failure: $0.00.\n0 failed sessions: $0.00, not added to turn spend.",
+    "altText": "Failures and top tickets chart, 2026-11-28. 0 failed turns: $0.00, 0.0% of turn spend. 0 tickets went from in progress to failure: $0.00. 0 failed sessions: $0.00, not added to turn spend.",
+    "svgSha256": "266858547345ddc55faea43b22f3feb5568eb49816b7712219b273d0a2567628"
+  },
+  {
+    "section": "daily_trend",
+    "file": "05-daily-trend.png",
+    "summary": "*Daily trend*\n$0.00 on 2026-11-28. The 6 days before averaged $997.80 a day.",
+    "altText": "Daily trend chart, 2026-11-28. $0.00 on 2026-11-28. The 6 days before averaged $997.80 a day.",
+    "svgSha256": "5cdd54406db80b28522de377a238696ac583f51f58aa7039e5a7bec05d04fc33"
+  },
+  {
+    "section": "tool_calls",
+    "file": "06-tool-calls.png",
+    "summary": "*Tool call breakdown*\nNo tool calls were recorded on this day.",
+    "altText": "Tool call breakdown chart, 2026-11-28. No tool calls were recorded on this day.",
+    "svgSha256": "00e4bd7191493790b9fefc65b61e63854f7c0552e5653613942b2c6233187ee9"
+  }
+]

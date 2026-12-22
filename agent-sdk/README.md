@@ -22,7 +22,7 @@ Watches pull request CI. When a run fails, it triages the failure, has a Cursor 
 
 ### [FinOps analysis bot](finops-analysis-bot)
 
-A daily 20:00 UTC reporter. It reads one day of Cursor agent turn and session runs, renders a deterministic PDF from a computed report object, and posts that PDF to Slack with a fixed highlights message.
+A daily 20:00 UTC reporter. It reads one day of Cursor agent turn and session runs, computes one report object, and posts a Slack thread from it: a parent message with the headline figures and one PNG chart per section.
 
 ### [SonarQube fix](sonar-fix)
 

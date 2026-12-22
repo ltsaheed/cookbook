@@ -9,7 +9,7 @@ const steps = ["load_turn_runs", "load_session_runs", "build_daily_report", "pos
  * Nothing here reads the environment at module load, because Cursor hosting
  * loads this file before secrets arrive. The tools read their config when called.
  * This handler calls the tools itself. It does not start a model turn, so the
- * PDF and Slack text stay fixed.
+ * charts and Slack text stay fixed.
  */
 export default defineSchedule({
   cron: REPORT_CRON_UTC,

@@ -1,0 +1,44 @@
+[
+  {
+    "section": "spend_by_team",
+    "file": "01-spend-by-team.png",
+    "summary": "*Spend by team*\nagents is the top team: $677.79, 44.4% of $1,527.78 turn spend.",
+    "altText": "Spend by team chart, 2026-11-27. agents is the top team: $677.79, 44.4% of $1,527.78 turn spend.",
+    "svgSha256": "ce1b3c77fbfc53cbbae5c524cde2bb91f59323f272022fae42de41967e4d0c96"
+  },
+  {
+    "section": "spend_by_model",
+    "file": "02-spend-by-model.png",
+    "summary": "*Spend by model*\ngrok-4.7 is the top model: $595.29, 39.0% of $1,527.78 turn spend.\n48 turns averaged $31.8288. The highest was turn_1012, $75.72.\nTokens: 3,399,452 in, 550,380 out.\n16 sessions averaged $95.4863, $1,527.78 in total. The highest was ses_1003, $273.65.",
+    "altText": "Spend by model chart, 2026-11-27. grok-4.7 is the top model: $595.29, 39.0% of $1,527.78 turn spend. 48 turns averaged $31.8288. The highest was turn_1012, $75.72. Tokens: 3,399,452 in, 550,380 out. 16 sessions averaged $95.4863, $1,527.78 in total. The highest was ses_1003, $273.65.",
+    "svgSha256": "345cb0ea4c0091c6369a14e9247657311ca604621749a93211042e0ac5d85c92"
+  },
+  {
+    "section": "spend_by_work_type",
+    "file": "03-spend-by-work-type.png",
+    "summary": "*Spend by work type*\nfeature is the top category: $930.22, 60.9% of $1,527.78 turn spend.\nTop feature cloud-agent, $404.14. Top bugfix terminal-hang, $156.21.",
+    "altText": "Spend by work type chart, 2026-11-27. feature is the top category: $930.22, 60.9% of $1,527.78 turn spend. Top feature cloud-agent, $404.14. Top bugfix terminal-hang, $156.21.",
+    "svgSha256": "61a039e6b13efcd7d1537ef36d2ecb6c5ec1bd3ebff3325ba7cf81cc453f7fba"
+  },
+  {
+    "section": "failures_and_tickets",
+    "file": "04-failures-and-tickets.png",
+    "summary": "*Failures and top tickets*\n9 failed turns: $354.75, 23.2% of turn spend.\n7 tickets went from in progress to failure: $938.69.\n6 failed sessions: $782.48, not added to turn spend.",
+    "altText": "Failures and top tickets chart, 2026-11-27. 9 failed turns: $354.75, 23.2% of turn spend. 7 tickets went from in progress to failure: $938.69. 6 failed sessions: $782.48, not added to turn spend.",
+    "svgSha256": "5c66d9664838b9038d098100b86036e89aedc8af9d54d9a9375a6144c86e7e90"
+  },
+  {
+    "section": "daily_trend",
+    "file": "05-daily-trend.png",
+    "summary": "*Daily trend*\n$1,527.78 on 2026-11-27. The 6 days before averaged $811.83 a day.",
+    "altText": "Daily trend chart, 2026-11-27. $1,527.78 on 2026-11-27. The 6 days before averaged $811.83 a day.",
+    "svgSha256": "6b36a0bbac47a2e773a7614364af8206cf2af4e4ae7d8d273c84c2f904db0ca8"
+  },
+  {
+    "section": "tool_calls",
+    "file": "06-tool-calls.png",
+    "summary": "*Tool call breakdown*\nRead is the top tool: $4.98, 18.5% of $26.88 tool-call cost.\nTool-call cost is not added to turn spend.",
+    "altText": "Tool call breakdown chart, 2026-11-27. Read is the top tool: $4.98, 18.5% of $26.88 tool-call cost. Tool-call cost is not added to turn spend.",
+    "svgSha256": "c8fe77897157e90ccd752def7dcac48a5c4549d6d945fe7e80be345c0c63a0d0"
+  }
+]

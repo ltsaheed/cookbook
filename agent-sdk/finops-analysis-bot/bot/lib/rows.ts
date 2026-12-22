@@ -8,6 +8,7 @@ import {
   type TicketStatus,
   type ToolOutcome,
 } from "../../schema/assumed-schema.js";
+import { assertReportDate } from "./dates.js";
 import { decimalToCents } from "./money.js";
 
 export type ToolCall = {
@@ -50,6 +51,13 @@ export type SessionRow = {
   ticket_id: string | null;
   ticket_status: TicketStatus | null;
 };
+
+/** Turn spend of one UTC day, summed by the trend query. */
+export interface IDailySpendRow {
+  day: string;
+  cents: number;
+  failureCents: number;
+}
 
 function asRecord(value: unknown, label: string): Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -211,6 +219,18 @@ export function parseSession(value: unknown): SessionRow {
     turn_count: requiredCount(record, "turn_count", label),
     ticket_id: ticketId,
     ticket_status: ticketStatusRaw === null ? null : oneOf(ticketStatusRaw, ticketStatusValues, `${label}.ticket_status`),
+  };
+}
+
+export function parseDailySpend(value: unknown): IDailySpendRow {
+  const record = asRecord(value, "trend day");
+  const day = requiredString(record, "day", "trend day");
+  assertReportDate(day);
+  const label = `trend day ${day}`;
+  return {
+    day,
+    cents: requiredCost(record, "cost_usd", label).cents,
+    failureCents: requiredCost(record, "failure_cost_usd", label).cents,
   };
 }
 
