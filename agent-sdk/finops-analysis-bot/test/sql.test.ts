@@ -12,11 +12,12 @@ import { projectRoot } from "../bot/lib/paths.js";
 import { parseSession, parseTurn } from "../bot/lib/rows.js";
 import { readSampleFile } from "../bot/lib/sample.js";
 import { renderSeed } from "../scripts/render-seed.js";
+import { dailySpendSelectSql } from "../scripts/query-daily-spend.js";
 import { sessionsSelectSql } from "../scripts/query-sessions.js";
 import { turnsSelectSql } from "../scripts/query-turns.js";
 
 test("report SQL is parameterized and read-only", () => {
-  for (const sql of [turnsSelectSql(), sessionsSelectSql()]) {
+  for (const sql of [turnsSelectSql(), sessionsSelectSql(), dailySpendSelectSql()]) {
     assertSelectOnly(sql);
     assert.match(sql, /\$1/);
     assert.match(sql, /\$2::timestamptz/);
@@ -24,6 +25,8 @@ test("report SQL is parameterized and read-only", () => {
   }
   assert.match(turnsSelectSql(), /from otel_turn_run/);
   assert.match(sessionsSelectSql(), /from otel_session_run/);
+  assert.match(dailySpendSelectSql(), /from otel_turn_run/);
+  assert.match(dailySpendSelectSql(), /at time zone 'UTC'/);
   assert.throws(() => assertSelectOnly("delete from otel_turn_run"));
   assert.throws(() => ident("turn;drop"));
 });

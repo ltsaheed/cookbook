@@ -48,19 +48,21 @@ same change as the code. Do not leave it for a follow-up.
 - Grow host TypeScript for formatting, classification, or reply composition.
   That stays in instructions/skills. Host code owns auth, idempotency,
   evidence seeding, and side-effect gates.
-- Move the FinOps PDF, charts, or Slack highlights into the model prompt.
-  Those are rendered from the computed report object in `bot/lib/metrics.ts`
-  so the same rows always produce the same bytes. A page view, if added
-  later, must render that same object.
+- Move the FinOps charts or Slack text into the model prompt. They are
+  rendered from the computed report object in `bot/lib/metrics.ts` so the
+  same rows always produce the same thread. A page view, if added later,
+  must render that same object.
 - Add npm deps on a first cut. Stick to what `@grok/agent-sdk` already ships.
 - Point `serve` at a parent folder during bring-up. It mounts every sibling.
 
 ## Report format
 
-- `examples/<slug>/` holds the reference reports: `report.pdf`, one `page-N.png` per page, and `highlights.txt`. Look at the PNGs before changing `bot/lib/pdf.ts` or `bot/lib/theme.ts`.
-- Page 1 stays the cover with the day's results. Every page keeps the text header and the numbered footer.
-- After a renderer, theme, or sample-data change, run `pnpm report:examples` (needs `pdftoppm`) and commit the output. `pnpm test` compares the committed PDFs with a fresh render.
-- `evals/report-design/` grades the cover, tables, charts, and tiles from the `marks` that `renderPdf` returns. Draw through `paint` and `fill` in `bot/lib/pdf.ts` so every string and rectangle is recorded. After a design change, update the contract at the top of `evals/report-design/checks.ts` and run `pnpm eval:design`.
+- The report is a Slack thread: a parent message, then one PNG chart per section. `bot/lib/sections.ts` decides what each reply says and charts, `bot/lib/chart-svg.ts` draws it, and `bot/lib/delivery.ts` posts it.
+- `examples/<slug>/` holds the reference reports: `highlights.txt`, `thread.json`, and one PNG per section. Look at the PNGs before changing the charts.
+- After a change to the renderer, the theme, or the sample data, run `pnpm report:examples` and commit the output. `pnpm test` compares the committed text and chart hashes with a fresh run.
+- Every shape and string in a chart goes through `rect` and `text` in `bot/lib/chart-svg.ts`, which set the `data-role` that `evals/report-design/` reads. After a design change, update `evals/report-design/expected-charts.ts` and run `pnpm eval:design`.
+- Load fonts only through `fontOptions` in `bot/lib/chart-text.ts`. With no font file, resvg draws no text and reports no error.
+- Pass every value from a row through `slackText` before it goes into a Slack message.
 
 ## Pointers
 

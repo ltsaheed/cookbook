@@ -30,7 +30,7 @@ export function exampleDirectory(slug: string): string {
 
 async function main(): Promise<void> {
   for (const example of exampleReports) {
-    printWritten(await writeReport(example.date, exampleDirectory(example.slug), true, exampleEnv));
+    printWritten(await writeReport(example.date, exampleDirectory(example.slug), exampleEnv));
   }
 }
 

@@ -15,7 +15,7 @@ const SLACK_UPLOAD_EGRESS = ["slack.com", "files.slack.com"];
 export default defineAgent({
   name: "finops-analysis-bot",
   description:
-    "Builds a deterministic daily FinOps PDF from Cursor agent turn and session runs and posts it to Slack.",
+    "Builds a deterministic daily FinOps report from Cursor agent turn and session runs and posts it as a Slack thread with charts.",
   model: {
     id: "grok-4.7",
     params: [

@@ -5,9 +5,9 @@ import test from "node:test";
 
 import agent from "../bot/agent.js";
 import { ENV_PREFIX, loadConfig, REPORT_CRON_UTC } from "../bot/lib/config.js";
-import { highlightKeys } from "../bot/lib/highlights.js";
+import { HIGHLIGHT_KEYS } from "../bot/lib/highlights.js";
 import { projectRoot } from "../bot/lib/paths.js";
-import { sections } from "../bot/lib/theme.js";
+import { SECTIONS } from "../bot/lib/theme.js";
 import {
   assumedSchema,
   categoryValues,
@@ -155,7 +155,7 @@ test("README report sections match bot/lib/theme.ts", () => {
   const rows = tableRows(section("Report sections")).map((row) => row.slice(0, 3));
   assert.deepEqual(
     rows,
-    sections.map((item, index) => [String(index + 1), item.title, item.id]),
+    SECTIONS.map((item, index) => [String(index + 1), item.title, item.id]),
   );
 });
 
@@ -180,14 +180,14 @@ test("README schema tables and allowed values match schema/assumed-schema.ts", (
   assert.deepEqual(valuesOf("tool_calls").slice(1), [...toolOutcomeValues]);
 });
 
-test("README Slack message matches the template, the sample, and highlightKeys", () => {
+test("README Slack message matches the template, the sample, and HIGHLIGHT_KEYS", () => {
   const slack = section("Slack message");
   const blocks = fenced(slack);
   assert.equal(blocks[0], read("templates/slack-highlights.txt").trim());
   assert.equal(blocks[1], read("examples/standard-day/highlights.txt").trim());
   assert.deepEqual(
     tableRows(slack).map((row) => row[0]),
-    [...highlightKeys],
+    [...HIGHLIGHT_KEYS],
   );
 });
 

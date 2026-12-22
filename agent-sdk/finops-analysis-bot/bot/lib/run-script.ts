@@ -7,7 +7,7 @@ import { projectRoot } from "./paths.js";
 
 const execFileAsync = promisify(execFile);
 
-export type ScriptName = "query-turns.ts" | "query-sessions.ts";
+export type ScriptName = "query-turns.ts" | "query-sessions.ts" | "query-daily-spend.ts";
 
 export type ScriptPayload = {
   reportDate: string;

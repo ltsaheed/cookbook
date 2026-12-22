@@ -1,0 +1,44 @@
+[
+  {
+    "section": "spend_by_team",
+    "file": "01-spend-by-team.png",
+    "summary": "*Spend by team*\nagents is the top team: $9.50, 42.9% of $22.15 turn spend.",
+    "altText": "Spend by team chart, 2026-11-29. agents is the top team: $9.50, 42.9% of $22.15 turn spend.",
+    "svgSha256": "eef55303e6b65d7c8cdfe6aea699986b1a1da7ac289a8daab252faf547caf730"
+  },
+  {
+    "section": "spend_by_model",
+    "file": "02-spend-by-model.png",
+    "summary": "*Spend by model*\ngrok-4.7 is the top model: $13.50, 60.9% of $22.15 turn spend.\n9 turns averaged $2.4611. The highest was turn_0004, $6.50.\nTokens: 18,300 in, 4,080 out.\n5 sessions averaged $4.4300, $22.15 in total. The highest was ses_0002, $9.50.",
+    "altText": "Spend by model chart, 2026-11-29. grok-4.7 is the top model: $13.50, 60.9% of $22.15 turn spend. 9 turns averaged $2.4611. The highest was turn_0004, $6.50. Tokens: 18,300 in, 4,080 out. 5 sessions averaged $4.4300, $22.15 in total. The highest was ses_0002, $9.50.",
+    "svgSha256": "b8a8a2dc74fb8e64c93083f865e34ed050f74daaff4c506b183936c6b7531251"
+  },
+  {
+    "section": "spend_by_work_type",
+    "file": "03-spend-by-work-type.png",
+    "summary": "*Spend by work type*\nfeature is the top category: $13.50, 60.9% of $22.15 turn spend.\nTop feature cloud-agent, $9.50. Top bugfix login-loop, $6.00.",
+    "altText": "Spend by work type chart, 2026-11-29. feature is the top category: $13.50, 60.9% of $22.15 turn spend. Top feature cloud-agent, $9.50. Top bugfix login-loop, $6.00.",
+    "svgSha256": "e7e00ea19127c4582644c26719f7caef16aa14d3e059fc035dbb1d1a343603e0"
+  },
+  {
+    "section": "failures_and_tickets",
+    "file": "04-failures-and-tickets.png",
+    "summary": "*Failures and top tickets*\n2 failed turns: $10.50, 47.4% of turn spend.\n2 tickets went from in progress to failure: $15.50.\n2 failed sessions: $15.50, not added to turn spend.",
+    "altText": "Failures and top tickets chart, 2026-11-29. 2 failed turns: $10.50, 47.4% of turn spend. 2 tickets went from in progress to failure: $15.50. 2 failed sessions: $15.50, not added to turn spend.",
+    "svgSha256": "b905f373d5cb859e567ed600b9b87fecd0abd0e74d23cce0e731381c898fe222"
+  },
+  {
+    "section": "daily_trend",
+    "file": "05-daily-trend.png",
+    "summary": "*Daily trend*\n$22.15 on 2026-11-29. The 6 days before averaged $933.13 a day.",
+    "altText": "Daily trend chart, 2026-11-29. $22.15 on 2026-11-29. The 6 days before averaged $933.13 a day.",
+    "svgSha256": "4f78333b572ffc6fdd938758fe1d5c89840c9cb33404e10f3f6c0d8dd32b52a0"
+  },
+  {
+    "section": "tool_calls",
+    "file": "06-tool-calls.png",
+    "summary": "*Tool call breakdown*\nShell is the top tool: $0.38, 76.0% of $0.50 tool-call cost.\nTool-call cost is not added to turn spend.",
+    "altText": "Tool call breakdown chart, 2026-11-29. Shell is the top tool: $0.38, 76.0% of $0.50 tool-call cost. Tool-call cost is not added to turn spend.",
+    "svgSha256": "e14d033ddb35e0b1b2f95c7b819346501b01c751be4a88aa2d663dd80c8d6620"
+  }
+]

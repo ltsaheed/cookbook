@@ -22,8 +22,8 @@ function inWindow(startedAt: unknown, window: UtcWindow): boolean {
   return time >= Date.parse(window.start) && time < Date.parse(window.end);
 }
 
-/** One file per sample day. seed.sql is generated from the first one only. */
-export const sampleFiles = ["day.json", "high-volume-day.json"] as const;
+/** One file per sample day, and history.json for the days the trend shows before them. seed.sql is generated from the first one only. */
+export const sampleFiles = ["day.json", "high-volume-day.json", "history.json"] as const;
 
 export type SampleFileName = (typeof sampleFiles)[number];
 
