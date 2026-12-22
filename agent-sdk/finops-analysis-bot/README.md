@@ -14,7 +14,7 @@ Everything lives in one standalone agent project:
 - [`scripts`](scripts) and [`schema`](schema) hold the two read-only SQL query scripts and the only file that names physical tables and columns.
 - [`templates`](templates) holds the Slack message template.
 - [`sample-data`](sample-data) and [`examples`](examples) hold the sample rows and the committed reference reports built from them.
-- [`tests`](tests) holds fast offline tests, including the one that checks this README against the code.
+- [`test`](test) holds fast offline tests, including the one that checks this README against the code.
 - [`evals`](evals) holds the one-message smoke eval and the report design evals, which grade every part of the rendered PDF.
 
 > **Status.** Checked offline by the type check, the unit tests, the design evals, and `agent-sdk validate`. No test calls a live database or Slack workspace: the SQL is checked as text, and the Slack upload against recorded requests. Start with `FINOPS_ANALYSIS_BOT_DELIVERY=file` and compare the PDF with the samples before you turn on Slack.
@@ -25,7 +25,7 @@ Everything lives in one standalone agent project:
 - [How it works](#how-it-works)
 - [Run the checks](#run-the-checks)
 - [Run it locally](#run-it-locally)
-- [Configuration](#configuration)
+- [Configure the agent](#configure-the-agent)
 - [Report sections](#report-sections)
 - [Report format](#report-format)
 - [Spend rules](#spend-rules)
@@ -36,6 +36,7 @@ Everything lives in one standalone agent project:
 - [Schedule](#schedule)
 - [Model and instructions](#model-and-instructions)
 - [Safety](#safety)
+- [Telemetry (OTLP)](#telemetry-otlp)
 - [Tests and evals](#tests-and-evals)
 - [Deploy](#deploy)
 - [Change the report](#change-the-report)
@@ -106,27 +107,27 @@ The [Layout](#layout) tree at the end lists what each file does.
 
 ## Run the checks
 
-Requires Node.js 22.13.0 or newer. Run the CLI under Node, never Bun.
+Requires Node.js 22.13.0 or newer and pnpm 10. Run the CLI under Node, never Bun.
 
 ```bash
 cd agent-sdk/finops-analysis-bot
-npm install
+pnpm install
 ```
 
 Check the project:
 
 ```bash
-npm run check
-npm test
-npm run validate
+pnpm check        # typecheck, unit tests, agent-sdk validate
+pnpm typecheck    # tsc --noEmit
+pnpm test         # unit tests with the sample days
+pnpm validate     # agent-sdk validate --dir .
+pnpm info         # discovered tools, schedules, model, and hosting config
 ```
-
-`npm run check` is the typecheck (`tsc --noEmit`). `npm run validate` runs `agent-sdk validate --dir .`. `npm test` runs the unit tests with the sample days.
 
 Build the sample report:
 
 ```bash
-npm run report:sample
+pnpm report:sample
 ```
 
 That writes these files into `examples/standard-day/` and prints their paths:
@@ -141,11 +142,11 @@ The command builds the report twice and exits non-zero if the PDF, the highlight
 node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples/standard-day
 ```
 
-Model turns (`agent-sdk run`, `chat`, and `eval`) need a Cursor API key in `CURSOR_API_KEY`. `validate`, `info`, `tool call`, the dev schedule dispatch, and every `npm` script above do not.
+Model turns (`agent-sdk run`, `chat`, and `eval`) need a Cursor API key in `CURSOR_API_KEY`. `validate`, `info`, `tool call`, the dev schedule dispatch, and every `pnpm` script above do not.
 
 ## Run it locally
 
-All of these use the sample day unless you set the Supabase and Slack variables in [Configuration](#configuration).
+All of these use the sample day unless you set the Supabase and Slack variables in [Configure the agent](#configure-the-agent).
 
 ### Call one tool
 
@@ -160,10 +161,10 @@ For the sample day, `load_turn_runs` returns 9 rows and `$22.15`, and `post_dail
 
 ### Fire the schedule by hand
 
-`npm run dev` serves the agent on port 3000 with the cron runner off. Dispatch the schedule from a second terminal:
+`pnpm dev` serves the agent on port 3000 with the cron runner off. Dispatch the schedule from a second terminal:
 
 ```bash
-npm run dev
+pnpm dev
 curl -X POST http://127.0.0.1:3000/finops-analysis-bot/v1/dev/schedules/daily-finops
 ```
 
@@ -192,7 +193,7 @@ node --env-file=.env.local --import tsx scripts/run-report.ts --date 2026-11-29 
 
 Leave `FINOPS_ANALYSIS_BOT_DELIVERY=file` until the PDF looks right. With `slack`, a `post_daily_report` call posts to the channel.
 
-## Configuration
+## Configure the agent
 
 Every variable is read in [`bot/lib/config.ts`](bot/lib/config.ts). [`.env.example`](.env.example) lists them. Never commit real tokens.
 
@@ -257,7 +258,7 @@ Each folder holds `report.pdf`, one `page-N.png` per page, and the `highlights.t
 Regenerate all three after a change to the renderer, the theme, or the sample data. This needs `pdftoppm`:
 
 ```bash
-npm run report:examples
+pnpm report:examples
 ```
 
 The logo is drawn from vector outlines in [`bot/lib/logo.ts`](bot/lib/logo.ts), so the PDF needs no image file. To use another mark, replace the outlines there.
@@ -481,19 +482,27 @@ It may not change sections, numbers, the Slack message, the SQL, the schema, or 
 - **Secrets.** The tools read the database URL and the Slack token when they run. Neither appears in a tool result. The sample path needs none.
 - **No side effects in evals.** Eval sessions cannot reach Supabase or Slack.
 
+## Telemetry (OTLP)
+
+When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the Agent SDK automatically exports traces and token/cost metrics to any OpenTelemetry endpoint (and stays off when unset). This telemetry is primarily used for downstream analysis, observability, and feeding agents like the FinOps analysis agent.
+
+[`.env.example`](.env.example) includes commented-out OTLP variables (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`). [`bot/agent.ts`](bot/agent.ts) declares `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `OTEL_EXPORTER_OTLP_HEADERS` in `hosting.secretNames`.
+
+On Cursor hosting, set those secrets with `agent-sdk secret set` and add your collector host to `hosting.egressDomains` in `bot/agent.ts` before deploying.
+
 ## Tests and evals
 
 ```bash
-npm test
+pnpm test
 ```
 
 | File | Covers |
 | --- | --- |
-| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the logo header and footer on every page, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
-| `tests/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
-| `tests/agent.test.ts` | Hosted egress lists the Slack hosts and any other entry is an exact `host:port`, and the schedule uses `REPORT_CRON_UTC` |
-| `tests/report-design.test.ts` | Every report design eval case below, and that each design check fails when its part of the report is broken on purpose |
-| `tests/readme.test.ts` | This README against the code. See [Keeping this README current](#keeping-this-readme-current) |
+| `test/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the logo header and footer on every page, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
+| `test/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
+| `test/agent.test.ts` | Hosted egress lists the Slack hosts and any other entry is an exact `host:port`, and the schedule uses `REPORT_CRON_UTC` |
+| `test/report-design.test.ts` | Every report design eval case below, and that each design check fails when its part of the report is broken on purpose |
+| `test/readme.test.ts` | This README against the code. See [Keeping this README current](#keeping-this-readme-current) |
 
 The tests use no network, no database, and no Slack token.
 
@@ -509,7 +518,7 @@ npx agent-sdk eval --dir .
 [`evals/report-design/`](evals/report-design/index.eval.ts) checks that the cover, every table, every chart, and every tile is right for each metric, across days of good, missing, distorted, and invalid data. The PDF is rendered in code, so these cases send no model turn and need no Cursor credential.
 
 ```bash
-npm run eval:design                              # every case
+pnpm eval:design                                 # every case
 npx agent-sdk eval --dir . --tag missing         # one group
 npx agent-sdk eval --dir . report-design/distorted-outlier
 ```
@@ -563,7 +572,7 @@ Postgres is raw TCP. Cursor hosting opens raw TCP only for an exact `host:port` 
 const SUPABASE_POSTGRES_EGRESS: string[] = ["aws-0-eu-west-2.pooler.supabase.com:5432"];
 ```
 
-`npm test` fails if an entry there is not an exact `host:port`. If your team restricts egress, the team allowlist also needs a `CIDR:port` entry that covers that host. The sample data needs no entry.
+`pnpm test` fails if an entry there is not an exact `host:port`. If your team restricts egress, the team allowlist also needs a `CIDR:port` entry that covers that host. The sample data needs no entry.
 
 - With all three secrets set, the source resolves to `supabase` and delivery to `slack`. With none set, the schedule reads the sample file and posts nothing.
 - The other variables are not in `secretNames`. To change the business id on hosting, edit its default in `bot/lib/config.ts`, or add the name to `secretNames` and set it like the others.
@@ -580,19 +589,19 @@ Manage the deployment at https://cursor.com/dashboard/deployed-agents.
 | Colours, fonts, page size | `theme` in `bot/lib/theme.ts` | Rebuild the samples |
 | The cover, the header, or the footer | `bot/lib/pdf.ts` | Rebuild the samples, update `bot/instructions.md` and [Report format](#report-format) |
 | The header logo | The outlines in `bot/lib/logo.ts` | Same as above |
-| The report's name, or the name printed for a business id | `title`, `coverTitle`, `documentTitle`, `fileStem`, and `businessLabels` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md`, the expected text in `tests/report.test.ts`, the contract in `evals/report-design/checks.ts`, and `BUSINESS_LABEL` in `evals/report-design/cases.ts` |
+| The report's name, or the name printed for a business id | `title`, `coverTitle`, `documentTitle`, `fileStem`, and `businessLabels` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md`, the expected text in `test/report.test.ts`, the contract in `evals/report-design/checks.ts`, and `BUSINESS_LABEL` in `evals/report-design/cases.ts` |
 | Section title or definition line | `sections` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md` and [Report sections](#report-sections) |
 | Add or reorder a section | `sections` in `bot/lib/theme.ts`, the `switch` in `bot/lib/pdf.ts`, and `DailyReport` in `bot/lib/metrics.ts` if it needs a new figure | Same as above |
-| Slack wording | `templates/slack-highlights.txt` | Rebuild the samples, update the expected text in `tests/report.test.ts` and [Slack message](#slack-message) |
+| Slack wording | `templates/slack-highlights.txt` | Rebuild the samples, update the expected text in `test/report.test.ts` and [Slack message](#slack-message) |
 | A new Slack value | `highlightKeys` and `highlightValues` in `bot/lib/highlights.ts` | Same as above |
 | What counts as a failure or a ticket failure | `bot/lib/metrics.ts` | Update [Spend rules](#spend-rules), the section definitions, and `bot/instructions.md` |
 | Table or column names | `schema/assumed-schema.ts` | See [Remap the schema](#remap-the-schema) |
 | Posting time | `REPORT_CRON_UTC` in `bot/lib/config.ts` | Update [Schedule](#schedule) and the at-a-glance table, then deploy again |
 | Hosted database host | `SUPABASE_POSTGRES_EGRESS` in `bot/agent.ts` | Deploy again |
 
-Rebuild the samples with `npm run report:examples` and commit the files in `examples/`. `npm test` compares each rendered PDF with the committed one, so a layout change fails until the samples are rebuilt.
+Rebuild the samples with `pnpm report:examples` and commit the files in `examples/`. `pnpm test` compares each rendered PDF with the committed one, so a layout change fails until the samples are rebuilt.
 
-A change to a section title, a table column, a chart caption, the cover, or the page header and footer also fails the [report design evals](#report-design-evals). Update the contract at the top of `evals/report-design/checks.ts` to match, then run `npm run eval:design`.
+A change to a section title, a table column, a chart caption, the cover, or the page header and footer also fails the [report design evals](#report-design-evals). Update the contract at the top of `evals/report-design/checks.ts` to match, then run `pnpm eval:design`.
 
 Keep rendering in code. Do not move numbers, charts, or the Slack text into the model prompt.
 
@@ -621,7 +630,7 @@ Other things you may see:
 
 - **`validate` passes but a tool fails on config.** Config is read when a tool runs, not when the project loads. A bad value shows up as `Tool "<name>" failed:` followed by one of the messages above. Fix the variable named in the message.
 - **A hosted run cannot connect to the database.** The host and port from your database URL are not in `SUPABASE_POSTGRES_EGRESS`, or the agent was not deployed again after the change. See [Deploy](#deploy).
-- **`spawnSync pdftoppm ENOENT`** from `npm run report:sample` or `npm run report:examples`. Poppler is not installed. The first PDF and its highlights were already written. Install Poppler, or use the command without `--png` in [Run the checks](#run-the-checks).
+- **`spawnSync pdftoppm ENOENT`** from `pnpm report:sample` or `pnpm report:examples`. Poppler is not installed. The first PDF and its highlights were already written. Install Poppler, or use the command without `--png` in [Run the checks](#run-the-checks).
 - **`Slack files.completeUploadExternal failed: not_in_channel.`** Invite the bot to the channel. `missing_scope` means the token lacks `files:write`.
 - **A report with zero turns.** No rows matched the business id and the UTC day. Check `FINOPS_ANALYSIS_BOT_BUSINESS_ID`, and that the `source` in the tool result is the one you expect.
 - **`delivered` is `file` when you expected Slack.** The token or channel is unset, or `FINOPS_ANALYSIS_BOT_DELIVERY=file` is set.
@@ -636,7 +645,7 @@ agent-sdk/finops-analysis-bot/
 ├── AGENTS.md                         notes for coding agents editing this project
 ├── README.md                         this file
 ├── package.json                      scripts and dependencies
-├── package-lock.json                 locked versions
+├── pnpm-lock.yaml                    locked versions
 ├── tsconfig.json                     typecheck settings
 ├── bot/                              the agent: prompt, schedule, tools, and shared code
 │   ├── agent.ts                      model, egress hosts, secret names, the hosted database host
@@ -684,7 +693,7 @@ agent-sdk/finops-analysis-bot/
 │   ├── standard-day/                 report.pdf, highlights.txt, page-1 to page-4 png: a typical day
 │   ├── high-volume-day/              report.pdf, highlights.txt, page-1 to page-5 png: a busy day
 │   └── no-activity-day/              report.pdf, highlights.txt, page-1 to page-3 png: a day with no runs
-├── tests/                            offline tests, including this README's
+├── test/                             offline tests, including this README's
 │   ├── agent.test.ts                 egress entries and the schedule cron
 │   ├── readme.test.ts                this README against the code
 │   ├── report-design.test.ts         design cases, and that each check catches its fault
@@ -702,7 +711,7 @@ agent-sdk/finops-analysis-bot/
         └── pdf-reader.ts             reads rectangles and text back out of the PDF bytes
 ```
 
-The three folders under `examples/` are listed as one line each. Each holds `report.pdf`, `highlights.txt`, and one `page-N.png` per page. The `.gitkeep` files under `bot/` come from the scaffold. The folders they hold open are optional.
+The three folders under `examples/` are listed as one line each. Each holds `report.pdf`, `highlights.txt`, and one `page-N.png` per page.
 
 ## Dependencies
 
@@ -722,9 +731,9 @@ The scaffold ships with `@grok/agent-sdk` and `zod`. This template adds three pa
 
 This README is part of the template. A change to the agent updates it in the same pull request.
 
-`npm test` runs [`tests/readme.test.ts`](tests/readme.test.ts), which reads this file and fails when it disagrees with the code:
+`pnpm test` runs [`test/readme.test.ts`](test/readme.test.ts), which reads this file and fails when it disagrees with the code:
 
-- the [Configuration](#configuration) table against the variables `bot/lib/config.ts` reads, their defaults, and `.env.example`
+- the [Configure the agent](#configure-the-agent) table against the variables `bot/lib/config.ts` reads, their defaults, and `.env.example`
 - the [Tools](#tools) table against the files in `bot/tools/` and each tool's `effect`
 - the [Report sections](#report-sections) table against `sections` in `bot/lib/theme.ts`
 - the [Assumed schema](#assumed-schema) tables and allowed values against `schema/assumed-schema.ts`
@@ -732,7 +741,7 @@ This README is part of the template. A change to the agent updates it in the sam
 - the [Layout](#layout) tree against the files on disk, in both directions, with one line per file and `examples/` folders as one line each
 - the [How it works](#how-it-works) diagram against the code: the schedule file and cron, the four tools in the order the schedule calls them, every file path it names, and the model-free legend
 - the order of the main sections, which follows the README of the CI remediation agent: how it works, run the checks, configure, the domain sections, tools, safety, evals, deploy, then the layout
-- the [Dependencies](#dependencies) table against `package.json`, plus every `npm` script named here
+- the [Dependencies](#dependencies) table against `package.json`, plus every `pnpm` script named here
 - the model, the HTTPS egress hosts, and the secret names against `bot/agent.ts`
 - the cron in [At a glance](#at-a-glance) and [Schedule](#schedule) against `REPORT_CRON_UTC`
 - each message in the [Troubleshooting](#troubleshooting) table against the source

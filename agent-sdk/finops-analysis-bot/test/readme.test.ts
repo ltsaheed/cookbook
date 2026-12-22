@@ -102,7 +102,7 @@ test("README configuration table matches bot/lib/config.ts and .env.example", ()
   const inCode = unique(
     [...read("bot/lib/config.ts").matchAll(/required\("([A-Z_]+)"\)/g)].map((match) => `${ENV_PREFIX}${match[1]}`),
   );
-  const rows = tableRows(section("Configuration"));
+  const rows = tableRows(section("Configure the agent"));
   assert.deepEqual(unique(rows.map((row) => row[0] ?? "")), inCode);
   assert.deepEqual(unique(read(".env.example").match(/FINOPS_ANALYSIS_BOT_[A-Z_]+/g) ?? []), inCode);
   for (const name of unique(readme.match(/FINOPS_ANALYSIS_BOT_[A-Z_]+/g) ?? [])) {
@@ -263,10 +263,11 @@ test("README sections follow the CI remediation order", () => {
     "How it works",
     "Run the checks",
     "Run it locally",
-    "Configuration",
+    "Configure the agent",
     "Report sections",
     "Tools",
     "Safety",
+    "Telemetry (OTLP)",
     "Tests and evals",
     "Deploy",
     "Layout",
@@ -332,16 +333,21 @@ test("README flow diagram matches the schedule, the tools, and the files it name
   assert.ok(flow.includes("deterministic code with no model"), "the legend for the model-free parts is missing");
 });
 
-test("README dependencies, npm scripts, and Node version match package.json", () => {
+test("README dependencies, pnpm scripts, and Node version match package.json", () => {
   const pkg = JSON.parse(read("package.json")) as PackageJson;
   const rows = tableRows(section("Dependencies")).map((row) => [row[0], row[1]]);
   assert.deepEqual(rows.sort(), Object.entries(pkg.dependencies).sort());
   for (const name of Object.keys(pkg.scripts)) {
-    const command = name === "test" ? "npm test" : `npm run ${name}`;
-    assert.ok(readme.includes(command), `README.md does not document \`${command}\``);
+    assert.ok(
+      readme.includes(`pnpm ${name}`) || readme.includes(`pnpm run ${name}`),
+      `README.md does not document \`pnpm ${name}\``,
+    );
   }
-  for (const match of readme.matchAll(/npm run ([a-z][a-z0-9:_-]*)/g)) {
-    assert.ok(match[1] && match[1] in pkg.scripts, `README.md names ${match[0]}, which package.json does not define`);
+  const builtIns = new Set(["install", "run"]);
+  for (const match of readme.matchAll(/pnpm (?:run )?([a-z][a-z0-9:_-]*)/g)) {
+    const name = match[1] ?? "";
+    if (builtIns.has(name)) continue;
+    assert.ok(name in pkg.scripts, `README.md names ${match[0]}, which package.json does not define`);
   }
   assert.ok(readme.includes(pkg.engines.node.replace(/^[^0-9]*/, "")), "README.md does not state the Node version");
 });
