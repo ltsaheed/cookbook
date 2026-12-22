@@ -140,7 +140,7 @@ That route uses the agent's alias token, which `npx agent-sdk deploy` prints the
 | Channel | `webhook` | Signed Linear issue webhook. |
 | Channel | `queue` | Start a run for an existing issue by key. |
 
-## Permissions
+## Safety
 
 Enforced by code and configuration:
 
@@ -179,7 +179,7 @@ The build tools (`claim_build`, `record_build`, `abort_build`) tag each turn wit
 `npx agent-sdk deploy` runs the agent on Cursor hosting with the deploying account's Linear connection. You don't need to run your own server.
 
 1. Replace `ACME` in `bot/instructions.md`, connect Linear in Cursor, and create the three labels.
-2. Validate and deploy:
+2. Validate, commit, and push your changes, then deploy:
 
    ```bash
    pnpm check
