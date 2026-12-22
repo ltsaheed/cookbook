@@ -155,7 +155,7 @@ test("the report prints Grok Build for the sample business and never the id or t
   assert.doesNotMatch(renderHighlights(report), /cursor/i);
 });
 
-test("every page has the logo header and a numbered footer", async () => {
+test("every page has a text header with no logo and a numbered footer", async () => {
   const rendered = await renderPdf(sampleReport());
   assert.equal(rendered.pageCount, 4);
   const count = (value: string): number => rendered.lines.filter((line) => line === value).length;
@@ -163,7 +163,7 @@ test("every page has the logo header and a numbered footer", async () => {
   for (let page = 1; page <= rendered.pageCount; page += 1) {
     assert.equal(count(`Page ${page} of ${rendered.pageCount}`), 1);
   }
-  assert.equal(logoCount(rendered.pdf), rendered.pageCount);
+  assert.equal(outlineCount(rendered.pdf), 0);
 });
 
 test("committed example reports match a fresh run", async () => {
@@ -174,7 +174,7 @@ test("committed example reports match a fresh run", async () => {
     assert.equal(fs.readFileSync(path.join(directory, "highlights.txt"), "utf8"), `${artifacts.highlights}\n`);
     const pages = fs.readdirSync(directory).filter((name) => /^page-\d+\.png$/.test(name));
     assert.equal(pages.length, artifacts.pageCount, example.slug);
-    assert.equal(logoCount(artifacts.pdf), artifacts.pageCount, example.slug);
+    assert.equal(outlineCount(artifacts.pdf), 0, example.slug);
   }
 });
 
@@ -254,9 +254,9 @@ test("Slack post sends the PDF bytes and the highlights template", async () => {
   assert.equal(JSON.parse(calls[2]?.body ?? "{}").channel_id, "C0123ABCDEF");
 });
 
-/** The PDF is uncompressed, so the first move of the logo outline can be counted. */
-function logoCount(pdf: Buffer): number {
-  return pdf.toString("latin1").split("\n77.292 15.094 m\n").length - 1;
+/** The report draws only text and rectangles, so any path move is artwork such as a logo. The PDF is uncompressed. */
+function outlineCount(pdf: Buffer): number {
+  return pdf.toString("latin1").match(/^-?[\d.]+ -?[\d.]+ m$/gm)?.length ?? 0;
 }
 
 function json(body: unknown): Response {

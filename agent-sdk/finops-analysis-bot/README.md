@@ -182,7 +182,7 @@ A table with rows ends with a total row. A table with no rows prints `No rows.` 
 The layout is fixed in [`bot/lib/pdf.ts`](bot/lib/pdf.ts) and [`bot/lib/theme.ts`](bot/lib/theme.ts). Every report has the same parts:
 
 - **Cover page.** The report title, `Grok Build FinOps`, the report date written out, and the results for that day: turn spend, session spend, average cost per turn and per session, failure spend, in-progress to failure cost, and the highest spending turn and session. Below that are the top model, category, and team, and a contents list with the page of each section.
-- **Header on every page.** A small SpaceX logo on the left. The report title, `Grok Build FinOps Daily Report`, the report date, and the business name on the right.
+- **Header on every page.** No logo. The report title, `Grok Build FinOps Daily Report`, the report date, and the business name on the right.
 - **Sections.** The eight sections above, in order. Each has a table and a captioned bar chart.
 - **Footer on every page.** The business name, the report date, the data source, and `Page N of M`.
 
@@ -205,8 +205,6 @@ Regenerate all three after a change to the renderer, the theme, or the sample da
 ```bash
 npm run report:examples
 ```
-
-The logo is drawn from vector outlines in [`bot/lib/logo.ts`](bot/lib/logo.ts), so the PDF needs no image file. To use another mark, replace the outlines there.
 
 ## Spend rules
 
@@ -494,7 +492,7 @@ npm test
 
 | File | Covers |
 | --- | --- |
-| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the logo header and footer on every page, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
+| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the text header and footer on every page with no logo, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
 | `tests/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
 | `tests/agent.test.ts` | Hosted egress lists the Slack hosts and any other entry is an exact `host:port`, and the schedule uses `REPORT_CRON_UTC` |
 | `tests/report-design.test.ts` | Every report design eval case below, and that each design check fails when its part of the report is broken on purpose |
@@ -532,7 +530,7 @@ Each case that renders is graded in parts, so a failure names the metric it belo
 - `cover`: the title, the written date, the facts row, the eight result tiles, the top model, category, and team, and a contents list whose page numbers match where each section starts.
 - `structure`: the eight sections appear once each, in order, after the cover.
 - `geometry`: nothing sits outside the margins, in the page header, or below the page's bottom limit. No text is wider than its box, and nothing overlaps.
-- `pagination`: every page has the logo, the header, and a footer with the data source and `Page N of M`. A table that crosses a page repeats its header row, no heading is left alone at the foot of a page, and a chart that fits on one page is not split.
+- `pagination`: every page has the header, no logo or other artwork, and a footer with the data source and `Page N of M`. A table that crosses a page repeats its header row, no heading is left alone at the foot of a page, and a chart that fits on one page is not split.
 - `artifact`: two renders give the same bytes, and the rectangles and text read back out of the PDF by [`pdf-reader.ts`](evals/report-design/pdf-reader.ts) match what the renderer recorded.
 - `highlights`: the Slack text carries the same figures as the PDF.
 - `scenario`: the case's own proof, such as which sections are empty or that a one-cent row kept a 1pt bar.
@@ -547,7 +545,6 @@ To add a case, append to `renderCases` or `rejectCases` in [`cases.ts`](evals/re
 | --- | --- | --- |
 | Colours, fonts, page size | `theme` in `bot/lib/theme.ts` | Rebuild the samples |
 | The cover, the header, or the footer | `bot/lib/pdf.ts` | Rebuild the samples, update `bot/instructions.md` and [Report format](#report-format) |
-| The header logo | The outlines in `bot/lib/logo.ts` | Same as above |
 | The report's name, or the name printed for a business id | `title`, `coverTitle`, `documentTitle`, `fileStem`, and `businessLabels` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md`, the expected text in `tests/report.test.ts`, the contract in `evals/report-design/checks.ts`, and `BUSINESS_LABEL` in `evals/report-design/cases.ts` |
 | Section title or definition line | `sections` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md` and [Report sections](#report-sections) |
 | Add or reorder a section | `sections` in `bot/lib/theme.ts`, the `switch` in `bot/lib/pdf.ts`, and `DailyReport` in `bot/lib/metrics.ts` if it needs a new figure | Same as above |
@@ -617,7 +614,6 @@ bot/lib/dates.ts                          UTC day window, the previous-day rule,
 bot/lib/db.ts                             read-only Postgres client and SQL guard
 bot/lib/hash.ts                           key-sorted JSON and SHA-256
 bot/lib/highlights.ts                     fills the Slack template from the report
-bot/lib/logo.ts                           header logo as vector outlines
 bot/lib/metrics.ts                        computes the DailyReport object
 bot/lib/money.ts                          integer-cent parsing and formatting
 bot/lib/paths.ts                          project root and direct-run check

@@ -392,10 +392,10 @@ const breakages: Breakage[] = [
     tamper: { marks: (marks) => drop(marks, (mark) => mark.role === "page_title" && mark.page === 1) },
   },
   {
-    name: "a page has no logo",
+    name: "a page draws a logo",
     caseId: MIXED,
     area: "pagination",
-    tamper: { pdf: (pages) => pages.map((page, index) => (index === 1 ? { ...page, outlines: 0 } : page)) },
+    tamper: { pdf: (pages) => pages.map((page, index) => (index === 1 ? { ...page, outlines: 1 } : page)) },
   },
   {
     name: "a footer does not name the data source",

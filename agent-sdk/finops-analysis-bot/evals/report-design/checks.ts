@@ -754,7 +754,6 @@ function checkFlow(name: string, view: BlockView): string[] {
 
 function checkPagination(view: ReportView, pdfPages: readonly PdfPage[], day: ReportDay): string[] {
   const findings: string[] = [];
-  const logo = pdfPages[0]?.outlines ?? 0;
   for (let page = 0; page < view.pages; page += 1) {
     const onPage = view.marks.filter((mark) => mark.page === page && mark.section === "page");
     const only = (role: Parameters<typeof texts>[1]): string => {
@@ -782,7 +781,7 @@ function checkPagination(view: ReportView, pdfPages: readonly PdfPage[], day: Re
       findings.push(`page ${page + 1} has the wrong header rule: the cover has none, every other page has one`);
     }
     const outlines = pdfPages[page]?.outlines ?? 0;
-    if (outlines === 0 || outlines !== logo) findings.push(`page ${page + 1} does not carry the logo`);
+    if (outlines > 0) findings.push(`page ${page + 1} draws a logo or other artwork`);
   }
   findings.push(...checkFlow("cover", view.cover));
   for (const item of view.sections) {
