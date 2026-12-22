@@ -9,7 +9,7 @@ import { defineAgent } from "@grok/agent-sdk";
  */
 const SUPABASE_POSTGRES_EGRESS: string[] = [];
 
-/** The agent has no Slack channel to add these for it, so they are listed here. */
+/** The report is posted with plain requests to these hosts, so they are listed here. */
 const SLACK_UPLOAD_EGRESS = ["slack.com", "files.slack.com"];
 
 export default defineAgent({

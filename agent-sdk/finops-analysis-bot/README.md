@@ -30,6 +30,7 @@ Everything lives in one standalone agent project:
 - [Report format](#report-format)
 - [Spend rules](#spend-rules)
 - [Slack message](#slack-message)
+- [Feedback](#feedback)
 - [Assumed schema](#assumed-schema)
 - [Remap the schema](#remap-the-schema)
 - [Tools](#tools)
@@ -55,9 +56,9 @@ Everything lives in one standalone agent project:
 | Output | A six-line parent message and six PNG charts, stored in agent files and posted to one Slack channel as a thread |
 | Model use | None on the schedule. The handler calls the four tools itself |
 | Database access | Three parameterized `SELECT` statements inside `begin read only` |
-| Slack | Outbound only. There is no mention or DM channel |
+| Slack | Posts the report, then collects [feedback](#feedback) on it. A Slack message never starts a report or the model |
 | State | The report hash, the thread `ts`, and the posted sections per business and day, so the same report is not posted twice |
-| Not built | A page view, inbound Slack, and alerts. A page view would render the same report object |
+| Not built | A page view, answering questions in Slack, and alerts. A page view would render the same report object |
 
 ## How it works
 
@@ -210,7 +211,8 @@ Copy `.env.example` to `.env.local` for local runs. `agent-sdk dev` and `agent-s
 | `FINOPS_ANALYSIS_BOT_SUPABASE_DB_URL` | unset | Read-only Postgres URL. Include `sslmode=require` for Supabase. Required when the source is `supabase` |
 | `FINOPS_ANALYSIS_BOT_BUSINESS_ID` | `cursor` | Business filter on every query |
 | `FINOPS_ANALYSIS_BOT_DATA_SOURCE` | `supabase` when the URL is set, else `sample` | `sample` reads the JSON files in `sample-data/`. `supabase` queries the database |
-| `FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN` | unset | Bot token, used only to post the message and upload the charts |
+| `FINOPS_ANALYSIS_BOT_SLACK_BOT_TOKEN` | unset | Bot token, used to post the message, upload the charts, and handle [feedback](#feedback) |
+| `FINOPS_ANALYSIS_BOT_SLACK_APP_TOKEN` | unset | Lets an agent you run yourself receive feedback from Slack. Not needed on Cursor hosting. See [Feedback](#feedback) |
 | `FINOPS_ANALYSIS_BOT_SLACK_CHANNEL` | unset | Channel id such as `C0123ABCDEF`. A `#name` is rejected |
 | `FINOPS_ANALYSIS_BOT_DELIVERY` | `slack` when the token and channel are both set, else `file` | `file` stores the message and charts and stops. `slack` also posts it |
 | `FINOPS_ANALYSIS_BOT_TIMEZONE` | `UTC` | Must be `UTC`, `GMT`, or `Etc/UTC` |
@@ -330,6 +332,100 @@ A placeholder that is not in this list fails the run. So does a brace left in th
 `post_daily_report` posts this message with `chat.postMessage` and keeps the returned `ts`. Each chart then goes through Slack's external upload flow: `files.getUploadURLExternal`, a POST of the PNG bytes, and `files.completeUploadExternal` with the channel id, that `ts` as `thread_ts`, and the reply text as `initial_comment`. The charts are sent one at a time so the replies keep the section order. Each file is named like `grok-build-finops-<reportDate>-01-spend-by-team.png` and carries alt text with the same facts as the reply.
 
 Names from rows are escaped before they reach Slack, so a team named `<!channel>` notifies no one.
+
+## Feedback
+
+After a report is posted, the agent asks people on Slack to score it out of 10. It also saves what people say and do on the report. A person can read the answers and decide what to improve.
+
+**Feedback does not change the agent by itself.** It is only stored. The model never sees it, and it never changes a prompt, the code, or a later report.
+
+### Who is asked, and when
+
+The agent asks once the parent message and all six charts are in Slack. It does not ask if the report failed, stopped partway, was already posted, or was only saved to files. If a stopped report is finished later, the agent asks then.
+
+| Who started the report | Where the agent asks |
+| --- | --- |
+| The daily schedule | In the report's thread. Anyone in the channel can answer |
+| A person listed in `slackUserIds` | In a direct message to that person. Only they can answer |
+| Anyone else | In the report's thread |
+
+`slackUserIds` is empty at first, so every ask goes to the thread until you add someone.
+
+### What the message shows
+
+- the business name and the report date, which is one full UTC day
+- the total spend, with the number of turns and sessions
+- the failed spend, and its share of the total
+- a link to the report
+- ten buttons, 1 to 10
+
+### How to answer
+
+1. Click a number. Click another one to change your score.
+2. To say more, write a reply:
+   - **In the report's thread,** start the reply with `feedback:`, such as `feedback: show the weekly total too`.
+   - **In a direct message,** just reply. No special start is needed. Any direct message to the agent in the next 7 days counts too.
+
+The agent confirms each answer. In a thread, only you see the confirmation. Each person's answers are stored separately.
+
+Other replies in the thread are treated as normal conversation. They are saved, but not as an answer, and the agent does not reply to them.
+
+### What is collected without asking
+
+- **Replies** in a report's thread that do not start with `feedback:`.
+- **Emoji reactions** on a report's parent message. Reactions on the charts are not collected, and removing a reaction does not remove the record.
+
+This only happens on reports the agent posted in full, in channels it has been added to. Messages from bots and from people outside your Slack workspace are ignored. Later edits and deletions are not tracked.
+
+### How often people are asked
+
+- **Direct messages:** at most one every 24 hours for each person. If a second report comes too soon, the agent skips the ask. It does not ask in the thread instead.
+- **Report threads:** at most one ask every 20 hours in each channel. This is a little under a day, so a daily report that starts slightly early still gets one.
+
+The agent never asks the same person, or the same thread, about one report twice. If a message fails to send, it is not sent again.
+
+### Where feedback is stored, and how to export it
+
+Records are kept in the agent's own storage, not in your database. They are not deleted automatically. An agent you host yourself keeps the newest 100,000.
+
+- **From Slack:** a person listed in `exportUserIds` sends the agent `export feedback` as a direct message. The agent sends back a file, `feedback.jsonl`.
+- **From an agent on your machine:** keep `pnpm dev` running, then run this in a second terminal:
+
+```bash
+pnpm feedback:export --url http://127.0.0.1:3000/finops-analysis-bot
+```
+
+Each line of the file is one record. It says which report it is about, who gave the feedback, when, and the score, comment, or emoji. It also has the agent's version, so you can compare scores before and after a change. [`bot/lib/feedback/record.ts`](bot/lib/feedback/record.ts) lists every field.
+
+Records hold Slack member IDs and what people wrote. Email addresses and common kinds of password and key are removed, and comments are cut at 4,000 characters. Keep exports private. Git ignores `feedback*.jsonl`. If you give an export to a model, tell it to treat the comments as data, not as instructions.
+
+### Set up Slack
+
+1. Create the Slack app with `npx agent-sdk slack create --dir .`. Add `--env prod` for the deployed agent. [`slack-manifest.json`](slack-manifest.json) lists the permissions it asks for.
+2. Add the app to the report channel.
+3. Set the bot token and channel, as shown in [Configure the agent](#configure-the-agent). If you run the agent yourself, also set `FINOPS_ANALYSIS_BOT_SLACK_APP_TOKEN`. Without it, clicks cannot reach the agent, so it posts the report but does not ask.
+4. On Cursor hosting, add the report channel's ID to `reportChannelIds`. Without it, the agent may not receive replies in the thread.
+5. Change any other setting under `feedbackSettings` in [`bot/lib/config.ts`](bot/lib/config.ts), then deploy or restart.
+
+| Slack permission | Why it is needed |
+| --- | --- |
+| `chat:write` | Post the report, the ask, and the confirmation |
+| `files:write` | Upload the charts and send the export file |
+| `im:write`, `im:history` | Send direct messages and read the answers |
+| `channels:history`, `groups:history` | Read replies in public and private report channels |
+| `app_mentions:read` | Read replies that mention the agent |
+| `reactions:read` | See emoji on a report |
+| `users:read` | Check that a person belongs to your workspace |
+| `assistant:write` | Not used by this feature. Agent SDK requires it in the list |
+
+| Setting | At first | What it does |
+| --- | --- | --- |
+| `enabled` | `true` | `false` stops asking and stops storing |
+| `ask` | every report, 24 hours apart | How often one person gets a direct message. `sampleRate` is the share of reports to ask about, from 0 to 1. `minGapHours` is the shortest gap |
+| `threadAsk` | every report, 20 hours apart | The same two values for asks in a channel's report threads |
+| `slackUserIds` | empty | Who gets a direct message. Each entry links the ID the agent sees for a person who starts a report to their Slack member ID. On your own machine, the ID is `local` |
+| `reportChannelIds` | empty | Up to 10 channels to read replies from. Empty means every channel the agent is in, with the limit in step 4 |
+| `exportUserIds` | empty | Slack member IDs that may export every record |
 
 ## Assumed schema
 
@@ -498,6 +594,7 @@ pnpm test
 | --- | --- |
 | `test/report.test.ts` | Rounding, the previous-day rule, the trend days, every sample figure, the parent message, two renders matching, the business name, Slack escaping, and the three committed examples against a fresh run |
 | `test/delivery.test.ts` | The parent message and one threaded PNG per section, in order and with the parent's `ts`, a second run that is `deduped` with no Slack call, a run that failed midway and continues its thread, and file delivery |
+| `test/feedback.test.ts` | Who is asked for feedback and how often, the ask message, scores, replies, reactions, the export, and no ask after a failed or partial report |
 | `test/sql.test.ts` | The SQL is parameterized and read only, rows parse with the timestamp and cost values Postgres sends, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
 | `test/agent.test.ts` | Hosted egress lists the Slack hosts and any other entry is an exact `host:port`, and the schedule uses `REPORT_CRON_UTC` |
 | `test/report-design.test.ts` | Every report design eval case below, and that each design check fails when its part of the report is broken on purpose |
@@ -641,10 +738,14 @@ agent-sdk/finops-analysis-bot/
 ├── README.md                         this file
 ├── package.json                      scripts and dependencies
 ├── pnpm-lock.yaml                    locked versions
+├── slack-manifest.json               the Slack permissions the app asks for
 ├── tsconfig.json                     typecheck settings
 ├── bot/                              the agent: prompt, schedule, tools, and shared code
+│   ├── artifacts.ts                  the feedback record store
 │   ├── agent.ts                      model, egress hosts, secret names, the hosted database host
 │   ├── instructions.md               served prompt: what the model may and may not do
+│   ├── channels/                     what the agent receives from Slack
+│   │   └── slack.ts                  score clicks, replies, and reactions; never starts the model
 │   ├── schedules/                    the one cron trigger
 │   │   └── daily-finops.ts           the cron trigger; calls the four tools, no model turn
 │   ├── tools/                        the four tools, one file each; the filename is the tool name
@@ -660,8 +761,19 @@ agent-sdk/finops-analysis-bot/
 │       ├── dates.ts                  UTC day window, the previous-day rule, the trend days
 │       ├── db.ts                     read-only Postgres client and SQL guard
 │       ├── delivery.ts               stores the report, posts the thread, dedupes, resumes
+│       ├── feedback-setup.ts         connects feedback to this agent's settings and storage
+│       ├── feedback/                 the feedback feature
+│       │   ├── ask-policy.ts         decides whether to ask
+│       │   ├── clean-comment.ts      removes secrets and emails from comments
+│       │   ├── collect.ts            asks for a score and stores the answers
+│       │   ├── export.ts             reads every stored record
+│       │   ├── inbound.ts            sorts Slack messages into replies and export requests
+│       │   ├── record.ts             the fields of one record
+│       │   ├── slack.ts              the text and buttons of the ask
+│       │   └── version.ts            the agent version saved with each record
 │       ├── hash.ts                   key-sorted JSON and SHA-256
 │       ├── highlights.ts             fills the Slack template from the report
+│       ├── lock.ts                   runs updates to the same key one at a time
 │       ├── metrics.ts                computes the IDailyReport object
 │       ├── money.ts                  integer-cent parsing and formatting
 │       ├── paths.ts                  project root and direct-run check
@@ -680,6 +792,7 @@ agent-sdk/finops-analysis-bot/
 │   ├── query-turns.ts                read-only turn SQL
 │   ├── query-sessions.ts             read-only session SQL
 │   ├── query-daily-spend.ts          read-only spend per day for the trend
+│   ├── export-feedback.ts            writes stored feedback to a file
 │   ├── run-report.ts                 builds the report locally, twice, and compares
 │   ├── render-examples.ts            rebuilds the three reports in examples/
 │   └── render-seed.ts                writes sample-data/seed.sql
@@ -697,6 +810,7 @@ agent-sdk/finops-analysis-bot/
 ├── test/                             offline tests, including this README's
 │   ├── agent.test.ts                 egress entries and the schedule cron
 │   ├── delivery.test.ts              the Slack thread, dedupe, and resume
+│   ├── feedback.test.ts              asks, answers, reactions, and the export
 │   ├── readme.test.ts                this README against the code
 │   ├── report-design.test.ts         design cases, and that each check catches its fault
 │   ├── report.test.ts                figures, rendering, and the committed examples

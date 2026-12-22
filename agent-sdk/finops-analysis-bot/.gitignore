@@ -5,3 +5,4 @@ node_modules
 memory
 dist
 coverage
+feedback*.jsonl

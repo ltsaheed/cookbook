@@ -3,6 +3,7 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import { z } from "zod";
 
 import { deliverDailyReport } from "../lib/delivery.js";
+import { openFeedback } from "../lib/feedback-setup.js";
 import { toolEnv } from "../lib/tool-env.js";
 
 const inputSchema = z.object({
@@ -33,6 +34,12 @@ export default defineTool({
       env: toolEnv(ctx.session.purpose),
       files: ctx.host.files,
       kv: ctx.host.kv,
+      onDelivered: (posted) =>
+        openFeedback(ctx).reportDelivered({
+          ...posted,
+          runId: ctx.session.id,
+          auth: ctx.session.auth ?? null,
+        }),
     });
   },
 });
