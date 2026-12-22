@@ -1,0 +1,34 @@
+{
+  "name": "finops-analysis-bot",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.9.0",
+  "description": "Scheduled FinOps report. Renders a deterministic daily PDF from Cursor OTEL in Supabase and posts it to Slack.",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "validate": "agent-sdk validate --dir .",
+    "info": "agent-sdk info --dir . --json",
+    "check": "pnpm typecheck && pnpm test && pnpm validate",
+    "report:sample": "node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples/standard-day --png",
+    "report:examples": "node --import tsx scripts/render-examples.ts",
+    "dev": "agent-sdk dev",
+    "eval:design": "agent-sdk eval --dir . --tag design"
+  },
+  "dependencies": {
+    "@grok/agent-sdk": "^0.7.4",
+    "pdfkit": "^0.17.2",
+    "pg": "^8.16.3",
+    "tsx": "^4.21.0",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "@types/pdfkit": "^0.13.9",
+    "@types/pg": "^8.15.6",
+    "typescript": "6.0.3"
+  }
+}

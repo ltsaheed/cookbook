@@ -15,3 +15,27 @@ Use Node 22.13 or newer. Model turns need a Cursor API key (`CURSOR_API_KEY`). `
 ## Examples
 
 Examples land as sibling directories of this file. Each one has a README, `pnpm-lock.yaml`, `bot/agent.ts`, `bot/instructions.md`, and `test/`. `pnpm check` runs typecheck, tests, and `agent-sdk validate`.
+
+### [CI remediation](ci-remediation)
+
+Watches pull request CI. When a run fails, it triages the failure, has a Cursor Cloud Agent write and test a fix, and opens a fix pull request against the failing branch.
+
+### [FinOps analysis bot](finops-analysis-bot)
+
+A daily 20:00 UTC reporter. It reads one day of Cursor agent turn and session runs, renders a deterministic PDF from a computed report object, and posts that PDF to Slack with a fixed highlights message.
+
+### [SonarQube fix](sonar-fix)
+
+Watches GitHub Actions builds on the default branch, fixes the SonarQube Cloud issues a merge introduced, and opens one combined pull request for review.
+
+### [Test coverage](test-coverage)
+
+Looks each weekday for risky, untested code in recently merged pull requests and records a test proposal per repository. It does not write the tests.
+
+### [Ticket breakdown](ticket-breakdown)
+
+Breaks a Jira ticket into well-scoped, estimated children.
+
+### [Ticket builder](ticket-builder)
+
+Picks up a Linear issue labelled `cursor-build`, checks that it is ready, claims it, and replies with an implementation brief. It does not write code.

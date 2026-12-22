@@ -98,7 +98,7 @@ Empty `.gitkeep` directories from `init` may be deleted once the example has the
 
 Each file under `bot/tools/` default-exports one `defineTool` from `@grok/agent-sdk/tools`.
 
-- Import `zod` at the top of the file (`import * as z from "zod/v4"`).
+- Import `zod` at the top of the file (`import { z } from "zod"`).
 - Give the model a `description` that says when to call the tool.
 - Validate input with `inputSchema`.
 - Set `effect` to `"read"`, `"write"`, or `"idempotent"`. A missing `effect` is a write: dry-run stubs it, and Agent SDK runs it only once.

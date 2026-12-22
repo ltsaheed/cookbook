@@ -1,0 +1,27 @@
+{
+  "name": "ticket-breakdown-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Breaks a Jira Epic, Story, or Task into well-scoped, estimated children.",
+  "packageManager": "pnpm@10.9.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "validate": "agent-sdk validate --dir .",
+    "info": "agent-sdk info --dir . --json",
+    "dev": "agent-sdk dev --dir .",
+    "check": "pnpm typecheck && pnpm test && pnpm validate"
+  },
+  "dependencies": {
+    "@grok/agent-sdk": "0.7.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  }
+}
