@@ -16,5 +16,11 @@ export default defineAgent({
   },
   hosting: {
     egressDomains: [...HOSTING_EGRESS_DOMAINS],
+    secretNames: [
+      "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "OTEL_EXPORTER_OTLP_HEADERS",
+      "OTEL_SERVICE_NAME",
+      "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE",
+    ],
   },
 });

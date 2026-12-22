@@ -70,7 +70,9 @@ test("parseCloudReport extracts the final fenced JSON block and ignores malforme
 });
 
 test("full two-way Cloud Agent flow: triage -> launch -> finalize -> green CI -> auto-merge", async () => {
-  const { deps, github, cloud, store, record } = await openEvalFixture(baseFixture());
+  const { deps, github, cloud, store, record } = await openEvalFixture(
+    baseFixture({ config: { autoMerge: { enabled: true, method: "squash" } } }),
+  );
 
   const report = (await buildFailureReport(deps, record)) as { diff: string };
   assert.ok(report.diff.includes("src/paging.ts"));
@@ -149,6 +151,7 @@ test("full two-way Cloud Agent flow: triage -> launch -> finalize -> green CI ->
 test("mixed-door Cloud Agent diff splits into stacked Part 1 + Part 2 and retargets Part 2 on merge", async () => {
   const { deps, github, record } = await openEvalFixture(
     baseFixture({
+      config: { autoMerge: { enabled: true, method: "squash" } },
       files: {
         "src/paging.ts": PAGING_BUG,
         "openapi.yaml": "openapi: 3.1.0\ninfo:\n  version: 1.0.0\n",

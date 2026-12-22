@@ -5,4 +5,5 @@ dist
 *.log
 .env
 .env.*
+!.env.example
 .agent-serve

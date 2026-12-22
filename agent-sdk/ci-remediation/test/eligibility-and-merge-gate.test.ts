@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type AgentConfig, agentConfig } from "../bot/lib/config.js";
+import { type AgentConfig, agentConfig, effectiveConfigFor } from "../bot/lib/config.js";
 import { judgePull, selectPull, settle, triageRun } from "../bot/lib/eligibility.js";
 import type { PullRequest, WorkflowRun } from "../bot/lib/github.js";
 import { decideGate, type GatePr, summarizeChecks } from "../bot/lib/merge-gate.js";
@@ -225,5 +225,14 @@ test("summarizeChecks and decideGate enforce every merge gate invariant", () => 
   assert.equal(
     decideGate({ autoMergeEnabled: true, failingPr: baseFailing, twoWay: redTwoWay, retriesLeft: 0 }).kind,
     "escalate",
+  );
+});
+
+test("auto-merge is off by default and can be enabled per repository", () => {
+  assert.equal(agentConfig.autoMerge.enabled, false);
+  assert.equal(effectiveConfigFor(CONFIG, "acme/app").autoMerge.enabled, false);
+  assert.equal(
+    effectiveConfigFor({ ...CONFIG, perRepo: { "acme/app": { autoMerge: true } } }, "acme/app").autoMerge.enabled,
+    true,
   );
 });

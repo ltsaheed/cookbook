@@ -43,6 +43,12 @@ test("project loads strictly with no diagnostics and exposes the exact intended 
   assert.deepEqual(github?.githubWebhookEvents, ["workflow_run"]);
 
   assert.deepEqual(info.hosting?.egressDomains, [...HOSTING_EGRESS_DOMAINS]);
+  assert.deepEqual([...(info.hosting?.secretNames ?? [])].sort(), [
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_HEADERS",
+    "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE",
+    "OTEL_SERVICE_NAME",
+  ]);
   assert.deepEqual(info.concurrency, { maxRunningTurns: 2 });
 });
 

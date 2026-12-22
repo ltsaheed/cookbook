@@ -72,12 +72,13 @@ Copy `agent-sdk/ci-remediation/` and edit two files:
 | `autoMerge` | `{ enabled: false, method: "squash" }` | Whether a green two-way fix auto-merges into the failing PR branch (`"merge"` is always used for Part 1 of a stack so Part 2's diff stays clean). |
 | `protectedBranches` | `main`, `master`, `release/**`, `releases/**` | Never remediate PRs whose head branch matches these. |
 | `fixBranchPrefix` | `"ci-fix/"` | Prefix of every create-only fix branch. |
-| `denyPaths`, `oneWayPaths` | `[]` | Appended to the built-in cross-ecosystem lists in `bot/lib/door-policy.ts`. |
+| `denyPaths` | `[]` | Extra paths to reject, on top of the built-in cross-ecosystem list in `bot/lib/door-policy.ts`. |
+| `oneWayPaths` | `["**/billing/**", "**/pricing/**"]` | Extra paths that always need human review, on top of the built-in cross-ecosystem list in `bot/lib/door-policy.ts`. |
 | `riskyContent` | `"reject"` | Reject added lines with process execution, outbound network, env reads, or encoded payloads (`"review"` escalates them to one-way instead). |
 | `limits.maxFiles`, `limits.maxChangedLines` | `8`, `200` | Hard caps per fix; larger diffs are rejected. |
 | `limits.twoWayMaxFiles`, `limits.twoWayMaxChangedLines` | `3`, `60` | Above these, all files become one-way. |
 | `limits.maxRetries`, `limits.maxAttemptsPerPr` | `2`, `6` | Retries per failing commit and total attempts per PR. |
-| `perRepo` | `{}` | Optional per-repository overrides (`enabled`, `mode`, `autoMerge`, `denyPaths`, `oneWayPaths`, `riskyContent`, `limits`). |
+| `perRepo` | `{}` | Optional overrides keyed by `owner/name`: `enabled`, `mode`, `autoMerge` (`true` or `false`), `maxRetries`, `riskyContent`, `denyPaths`, and `oneWayPaths`. The path lists add to the global ones. `maxRetries` is the only limit you can override per repository. |
 
 ## Doors, stacking, and the merge gate
 
@@ -130,6 +131,25 @@ pnpm test         # unit tests + offline reference rehearsals + strict project-l
 pnpm eval:smoke   # run evals against a real model (requires Cursor credentials)
 ```
 
+## Telemetry (OTLP)
+
+Agent SDK exports OpenTelemetry traces and metrics over OTLP when standard `OTEL_*` environment variables are configured (see [`.env.example`](.env.example)). When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, export stays off. To export logs too, also set `OTEL_LOGS_EXPORTER=otlp`.
+
+For local runs:
+
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT=https://otel.example.com
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20$OTEL_TOKEN"
+export OTEL_SERVICE_NAME=ci-remediation-agent
+```
+
+For hosted deployments:
+
+1. Add your collector hostname to `HOSTING_EGRESS_DOMAINS` in `bot/lib/config.ts` (for example, `"otlp-gateway-prod-us-east-0.grafana.net"`).
+2. Set the declared secrets (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`) with `npx agent-sdk secret set <slug> <NAME>`. Header values must be URL-encoded.
+3. For backends that require cumulative metrics (such as Grafana Cloud), also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`. It is already declared in `bot/agent.ts`.
+4. To export logs, add `OTEL_LOGS_EXPORTER` to `hosting.secretNames` in `bot/agent.ts` and set it to `otlp`.
+
 ## Deploy
 
 1. Edit `bot/lib/config.ts` and the `## Organization rules` section of `bot/instructions.md`.
@@ -163,7 +183,12 @@ agent-sdk/ci-remediation/
 │                        cloud-fix, remediation, scope, fake-runtime
 ├── test/                offline unit and end-to-end flow tests
 ├── evals/               two-turn eval cases, fixtures, offline rehearsals, project-load test
-└── fixtures/github/     sample GitHub workflow_run webhook payloads
+├── fixtures/github/     sample GitHub workflow_run webhook payloads
+├── .env.example         OTLP environment variables, commented out
+├── .gitignore
+├── README.md
+├── package.json, pnpm-lock.yaml
+└── tsconfig.json
 ```
 
 ## Credits
