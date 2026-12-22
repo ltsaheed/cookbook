@@ -42,6 +42,13 @@ export type PullFile = {
   patch?: string;
 };
 
+export type PullCommit = {
+  sha: string;
+  author: Actor | null;
+  email: string | null;
+  isMerge: boolean;
+};
+
 export type WorkflowRun = {
   id: number;
   workflowId: number;
@@ -90,6 +97,7 @@ export type GitHubApi = {
   listPullsByHead(headBranch: string): Promise<PullRequest[]>;
   getPull(pullNumber: number): Promise<PullRequest>;
   listPullFiles(pullNumber: number): Promise<PullFile[]>;
+  listPullCommits(pullNumber: number): Promise<PullCommit[]>;
   compareCommits(base: string, head: string): Promise<CompareResult>;
   listCheckRuns(sha: string): Promise<{ runs: CheckRun[]; complete: boolean }>;
   getCombinedStatus(sha: string): Promise<"success" | "pending" | "failure" | "none">;
@@ -195,6 +203,15 @@ function mapFile(raw: Raw): PullFile {
     additions: asNumber(raw.additions),
     deletions: asNumber(raw.deletions),
     ...(patch === undefined ? {} : { patch }),
+  };
+}
+
+function mapPullCommit(raw: Raw): PullCommit {
+  return {
+    sha: asString(raw.sha),
+    author: asActor(raw.author),
+    email: asNullableString(asRecord(asRecord(raw.commit).author).email),
+    isMerge: asArray(raw.parents).length > 1,
   };
 }
 
@@ -344,6 +361,22 @@ export function octokitGitHubApi(octokit: OctokitLike, repo: RepoRef): GitHubApi
         }
       }
       return files;
+    },
+
+    async listPullCommits(pullNumber) {
+      const commits: PullCommit[] = [];
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const { data } = await octokit.request(
+          "GET /repos/{owner}/{repo}/pulls/{pull_number}/commits",
+          { ...base, pull_number: pullNumber, per_page: 100, page },
+        );
+        const batch = asArray(data).map(mapPullCommit);
+        commits.push(...batch);
+        if (batch.length < 100) {
+          break;
+        }
+      }
+      return commits;
     },
 
     async compareCommits(baseRef, headRef) {

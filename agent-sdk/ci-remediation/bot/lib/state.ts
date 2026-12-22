@@ -138,26 +138,6 @@ export function memoryKv(): KvLike {
   };
 }
 
-const locks = new Map<string, Promise<unknown>>();
-
-/** Serialize per-PR state updates in-process (KV has no compare-and-set). */
-export async function withLock<T>(key: string, task: () => Promise<T>): Promise<T> {
-  const previous = locks.get(key) ?? Promise.resolve();
-  const run = previous.then(task, task);
-  const settled = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  locks.set(key, settled);
-  try {
-    return await run;
-  } finally {
-    if (locks.get(key) === settled) {
-      locks.delete(key);
-    }
-  }
-}
-
 export function stackPrs(stack: FixStack | undefined): FixPr[] {
   return [stack?.twoWay, stack?.oneWay].filter((pr): pr is FixPr => pr !== undefined);
 }

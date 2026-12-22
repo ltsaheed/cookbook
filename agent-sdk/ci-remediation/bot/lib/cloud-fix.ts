@@ -10,6 +10,7 @@ import {
   type ProposedFile,
   type Violation,
 } from "./door-policy.js";
+import type { FeedbackSubject } from "./feedback/record.js";
 import {
   type FileWrite,
   type PullFile,
@@ -720,6 +721,11 @@ export async function finalizeFix(
       record.fix = stack;
       record.status = "fix-open";
       await deps.store.save(record);
+      await deps.feedback.workOpened({
+        run: { id: agent.agentId, url: agent.url },
+        subject: fixSubject(repo, fix.number),
+        commits: stackPrs(stack).map((opened) => opened.sha),
+      });
       parentSha = push.commitSha;
       baseBranch = branch;
     }
@@ -759,6 +765,7 @@ export async function finalizeFix(
   }
 
   const prs = stackPrs(stack);
+  await askForFeedback(deps, record, prs);
   await deps.api.createComment(
     record.pr.number,
     fixOpenedComment({
@@ -778,5 +785,39 @@ export async function finalizeFix(
     pullRequests: prs.map(describeFixPr),
     message:
       "Fix pull request(s) are open against the failing PR branch. Host code will handle merge or review once CI finishes. Stop.",
+  };
+}
+
+/** One message per fix pull request, sent to the author of the pull request that failed. */
+async function askForFeedback(
+  deps: Deps,
+  record: CaseRecord,
+  prs: readonly FixPr[],
+): Promise<void> {
+  const repo = repoFullName(record.repo);
+  const login = record.pr.author;
+  const emails = async (): Promise<string[]> => {
+    const commits = await deps.api.listPullCommits(record.pr.number);
+    return commits.flatMap((commit) =>
+      commit.author?.login === login && commit.email !== null ? [commit.email] : [],
+    );
+  };
+  const failing = `<https://github.com/${repo}/pull/${record.pr.number}|#${record.pr.number}>`;
+  for (const fix of prs) {
+    const subject = fixSubject(repo, fix.number);
+    await deps.feedback.askPerson({
+      subject,
+      person: { login, emails },
+      headline: `The CI remediation agent opened <${subject.url}|${repo}#${fix.number}> to fix CI on your pull request ${failing}.`,
+    });
+  }
+}
+
+function fixSubject(repo: string, number: number): FeedbackSubject {
+  return {
+    type: "pull_request",
+    repo,
+    number,
+    url: `https://github.com/${repo}/pull/${number}`,
   };
 }

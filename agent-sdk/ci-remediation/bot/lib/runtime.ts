@@ -1,13 +1,14 @@
 import type { CloudAgentStatus } from "@grok/agent-sdk/extensions/cursor-cloud-agents";
 import type { AgentConfig } from "./config.js";
+import type { IFeedback } from "./feedback/collect.js";
 import type { GitHubApi, RepoRef } from "./github.js";
+import { withLock } from "./lock.js";
 import {
   attemptToken,
   type CaseRecord,
   type CaseStatus,
   type CaseStore,
   caseKey,
-  withLock,
 } from "./state.js";
 
 export type CloudLaunchResult = {
@@ -40,6 +41,7 @@ export type Deps = {
   store: CaseStore;
   config: AgentConfig;
   cloud: CloudAgentClient;
+  feedback: IFeedback;
   now(): Date;
   log(event: string, fields?: Record<string, string | number | boolean | undefined>): void;
   simulated: boolean;

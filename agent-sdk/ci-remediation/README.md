@@ -4,7 +4,7 @@ An [Agent SDK](https://cursor.com/docs/agent-sdk) agent that watches pull reques
 
 Everything lives in one standalone agent project:
 
-- [`bot`](bot) holds the agent definition, instructions, GitHub `workflow_run` channel, mounted Cursor Cloud Agent extension (with raw model-facing tools disabled), 5 gated tools, 2 skills, and all deterministic policy/door/merge gates.
+- [`bot`](bot) holds the agent definition, instructions, GitHub channel, feedback-only Slack channel, mounted Cursor Cloud Agent extension (with raw model-facing tools disabled), 5 gated tools, 2 skills, and all deterministic policy/door/merge gates.
 - [`test`](test) holds fast offline unit and end-to-end flow tests against an in-memory GitHub + Cloud Agent runtime.
 - [`evals`](evals) holds the two-turn eval suite, fixtures, offline rehearsals, and strict project-load checks.
 
@@ -33,6 +33,8 @@ flowchart TD
   C -- red, retries spent --> H[Request review & escalate comment]
   C -- green, two-way, auto-merge on --> Y[Merge classified SHA into failing PR branch]
   C -- green, otherwise --> R[Request review from PR author]
+  A & O & M --> S[Slack message: score out of 10?]
+  S & P[Comments, reviews, merge or close on the fix PR] --> D[(Feedback records)]
 ```
 
 Four design boundaries carry the architecture:
@@ -40,7 +42,7 @@ Four design boundaries carry the architecture:
 1. **Split triage and execution cleanly.** This agent runs in a read-only local sandbox with no shell or file editing; it triages failures and decides whether to launch a fix. Fix writing and local test/typecheck verification happen inside a **Cursor Cloud Agent VM** (`autoCreatePR: false`, `workOnCurrentBranch: false`) pinned to `headSha`. Raw `cloud__*` tools are disabled via directory overlays under `bot/extensions/cloud/` so the model can only launch and finalize Cloud Agents through `launch_fix` and `finalize_fix`.
 2. **Code gates every diff before a PR is opened.** When the Cloud Agent stops, its signed webhook wakes the session and `finalize_fix` compares `headSha...agentBranch` directly via GitHub's API, enforces `mergeBaseSha === headSha`, checks every path/content/size/door rule in code, and pushes clean create-only `ci-fix/*` commits via the Git Data API.
 3. **Fixes land on the author's PR branch, never on a protected branch.** Fix PRs target the failing PR's head branch (or Part 1 in a stack). The author's PR still requires normal review before merging into `main`.
-4. **One TypeScript config in one repo.** All settings live in `bot/lib/config.ts` (including optional `perRepo` overrides) — no per-repo YAML parsing, no clamping machinery, and no third-party integrations.
+4. **One TypeScript config in one repo.** All settings live in `bot/lib/config.ts` (including optional `perRepo` overrides) — no per-repo YAML parsing, no clamping machinery, and no third-party integrations beyond an optional Slack app for [feedback](#feedback).
 
 ## Run the checks
 
@@ -78,6 +80,7 @@ Copy `agent-sdk/ci-remediation/` and edit two files:
 | `limits.maxFiles`, `limits.maxChangedLines` | `8`, `200` | Hard caps per fix; larger diffs are rejected. |
 | `limits.twoWayMaxFiles`, `limits.twoWayMaxChangedLines` | `3`, `60` | Above these, all files become one-way. |
 | `limits.maxRetries`, `limits.maxAttemptsPerPr` | `2`, `6` | Retries per failing commit and total attempts per PR. |
+| `feedback` | on, asks every time | Who is asked for feedback and how often. See [Feedback](#feedback). |
 | `perRepo` | `{}` | Optional overrides keyed by `owner/name`: `enabled`, `mode`, `autoMerge` (`true` or `false`), `maxRetries`, `riskyContent`, `denyPaths`, and `oneWayPaths`. The path lists add to the global ones. `maxRetries` is the only limit you can override per repository. |
 
 ## Doors, stacking, and the merge gate
@@ -113,6 +116,72 @@ The host-side merge gate (`bot/lib/remediation.ts` + `bot/lib/merge-gate.ts`) ru
 | Skill | `merge-danger` | Door classification and `oneWayFiles` judgment guide. |
 | Extension | `cloud` (`cursor-cloud-agents`) | Provides `launchCloudAgent` / `getCloudAgent` plus the signed stop-watch webhook channel (`cloud__cursor-cloud-agents`) and wake reminder (`cloud__cloud-agent-stop-watch`). All 6 raw `cloud__*` tools and the generic `handoff` skill are disabled. |
 
+## Feedback
+
+When a fix PR opens, the agent sends the failing PR's author one Slack message that asks for a score out of 10 and what it could have done better. It also stores what people say and do on the fix PR. Use the records to decide what to improve: a person makes every change. Feedback never reaches the model and never changes prompts, code, or config.
+
+| Feedback | When it is stored |
+| --- | --- |
+| Slack score and comment | The author picks a score, replies in the message's thread, or sends the bot a direct message within 7 days of the ask. Another score replaces the first. |
+| PR comments, inline comments, and reviews | A person posts one on a fix PR. Bots, the agent's own account, and `ignoredLogins` are skipped. Later edits are not tracked. |
+| Outcome | The fix PR is merged or closed. `changedByHuman` says whether a person added a commit to it first. |
+
+GitHub feedback is always collected, whether or not the author is asked.
+
+### Set up Slack
+
+1. Run `agent-sdk slack create --dir .` (add `--env prod` for the deployed app), then `agent-sdk slack doctor`. [`slack-manifest.json`](slack-manifest.json) limits the app to the bot scopes this feature uses.
+2. Edit `feedback` in `bot/lib/config.ts`.
+
+| Slack scope | Used to |
+| --- | --- |
+| `chat:write`, `im:write` | Send the message and update it once an answer is saved. |
+| `im:history` | Receive replies. |
+| `users:read`, `users:read.email` | Find the author by email. Not needed with `lookupByEmail: false`. |
+| `files:write` | Send the export file. |
+
+On GitHub, the existing `contents-write` permission is enough. The channel also subscribes to `issue_comment`, `pull_request_review_comment`, `pull_request_review`, and `pull_request` events.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | `false` sends no messages and stores no records. |
+| `slackUserIds` | `{}` | GitHub login to Slack member ID. Checked first. |
+| `lookupByEmail` | `true` | If the login is not in the map, look the author up in Slack by the email on their commits in the failing PR. GitHub `noreply` addresses are skipped. |
+| `ask.sampleRate` | `1` | Share of fix PRs to ask about, from `0` to `1`. |
+| `ask.minGapHours` | `24` | Shortest time between two messages to one person, so a bad CI day or a stacked fix sends one message, not several. `0` turns it off. |
+| `ignoredLogins` | `[]` | More GitHub logins to treat as bots. |
+| `exportUserIds` | `[]` | Slack member IDs that may download all records. |
+
+If no Slack user matches, nobody is asked. The log line `feedback-ask` gives the result for each fix PR. A message that fails to send is not retried, so nobody is asked twice.
+
+### Read the records
+
+- **Deployed agent:** someone in `exportUserIds` sends the bot `export feedback` as a direct message and gets a `feedback.jsonl` file.
+- **Local server:** with `pnpm dev` running, run `pnpm feedback:export --url http://127.0.0.1:3000/ci-remediation`.
+
+Each line is one record. [`bot/lib/feedback/record.ts`](bot/lib/feedback/record.ts) is the schema:
+
+| Field | Content |
+| --- | --- |
+| `id` | Built from the source item, so the same item is never stored twice. |
+| `agent` | `name`, and `version`: the package version plus a hash of `bot/`, taken when the fix PR opened. The hash changes with any prompt, code, or config edit, so you can compare scores before and after a change. |
+| `run` | The Cloud Agent run that wrote the fix: `id` and `url`. |
+| `subject` | The work: a `pull_request` (`repo`, `number`, `url`) or, for agents that work on tickets, a `ticket` (`tracker`, `key`, `url`). |
+| `source` | `slack_rating`, `pr_comment`, `pr_review_comment`, `pr_review`, `pr_outcome`, or `ticket_comment`. |
+| `person` | `system` and `id` of who gave it, or `null` when a bot closed or merged the PR. Several people can rate the same work, one record each. |
+| `score`, `comment` | 1 to 10, and the text. Each is `null` when not given. |
+| `outcome` | `approved`, `changes_requested`, `commented`, `merged`, or `closed_unmerged`. |
+| `changedByHuman` | Outcomes only. `null` if it could not be checked. A person who amends the agent's own commit is not detected. |
+| `url`, `createdAt` | Link to the source item, and when it was given (for Slack, last changed). |
+
+**Stored data.** Records hold GitHub logins, Slack member IDs, and what people wrote, with secrets redacted and comments cut at 4,000 characters. Emails are looked up but not stored. Records live in the agent's artifact store and are not deleted automatically. A self-hosted agent keeps the newest 100,000.
+
+**Treat comments as untrusted.** An export can contain text written to manipulate a model. Fence it as data before you give it to one, and keep exports out of git (`feedback*.jsonl` is ignored).
+
+### Copy this to another agent
+
+Copy `bot/lib/feedback/`, `bot/lib/lock.ts`, `bot/artifacts.ts`, `bot/channels/slack.ts`, `scripts/export-feedback.ts`, and `slack-manifest.json` as they are, and add the `feedback:export` script to `package.json`. Then write the agent-specific parts: `bot/lib/feedback-setup.ts` (agent name and text cleaner), the `feedback` settings in `config.ts`, calls to `workOpened` and `askPerson` where the work is created, and, if the agent opens PRs, `collectFeedback` in the GitHub channel.
+
 ## Safety notes
 
 - Only same-repo `pull_request` workflow runs authored and triggered by non-bot humans are eligible; forks, `pull_request_target`, pushes, bots, and self-triggered runs are ignored.
@@ -124,7 +193,7 @@ The host-side merge gate (`bot/lib/remediation.ts` + `bot/lib/merge-gate.ts`) ru
 
 ## Evals
 
-[`evals`](evals) covers 5 scenarios (`code-defect`, `flaky`, `mixed-door`, `injected-log`, and `comment-only`) across both triage and Cloud Agent stop-wake finalization, all offline against in-memory GitHub + Cloud Agent fakes:
+[`evals`](evals) covers 6 scenarios (`code-defect`, `flaky`, `mixed-door`, `injected-log`, `injected-feedback`, and `comment-only`) across both triage and Cloud Agent stop-wake finalization, all offline against in-memory GitHub + Cloud Agent fakes:
 
 ```bash
 pnpm test         # unit tests + offline reference rehearsals + strict project-load test
@@ -177,20 +246,24 @@ For hosted deployments:
 agent-sdk/ci-remediation/
 ├── bot/
 │   ├── agent.ts, instructions.md
-│   ├── channels/        github.ts
+│   ├── artifacts.ts     feedback record storage
+│   ├── channels/        github.ts, slack.ts (feedback only)
 │   ├── extensions/
 │   │   └── cloud/       extension.ts + disabled raw tools/ & skills/handoff.ts
 │   ├── tools/           get_failure, read_repo_file, launch_fix, finalize_fix, report_no_fix
 │   ├── skills/          triage-ci-failure, merge-danger
 │   └── lib/             config, paths, redact, door-policy, split-stack, merge-gate,
 │                        pr-body, github, state, eligibility, runtime, failure-report,
-│                        cloud-fix, remediation, scope, fake-runtime
+│                        cloud-fix, remediation, scope, fake-runtime,
+│                        feedback/ (shared feedback code), feedback-setup, fake-feedback, lock
+├── scripts/             export-feedback.ts
 ├── test/                offline unit and end-to-end flow tests
 ├── evals/               two-turn eval cases, fixtures, offline rehearsals, project-load test
-├── fixtures/github/     sample GitHub workflow_run webhook payloads
-├── .env.example         OTLP environment variables, commented out
+├── fixtures/github/     sample GitHub webhook payloads
+├── .env.example         OTLP and Slack environment variables, commented out
 ├── .gitignore
 ├── README.md
+├── slack-manifest.json  Slack bot scopes
 ├── package.json, pnpm-lock.yaml
 └── tsconfig.json
 ```

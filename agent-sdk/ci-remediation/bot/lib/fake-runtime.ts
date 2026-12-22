@@ -2,10 +2,13 @@ import { createHash } from "node:crypto";
 import type { CloudAgentStatus } from "@grok/agent-sdk/extensions/cursor-cloud-agents";
 import { type AgentConfig, agentConfig, effectiveConfigFor } from "./config.js";
 import { diffLines } from "./door-policy.js";
+import { FakeFeedback } from "./fake-feedback.js";
+import { parseGitHubFeedback } from "./feedback/github-events.js";
 import type {
   CheckRun,
   FileStatus,
   GitHubApi,
+  PullCommit,
   PullFile,
   PullRequest,
   RepoRef,
@@ -41,6 +44,7 @@ type FakePullState = PullRequest & {
   files: PullFile[];
   requestedReviewers: string[];
   comments: string[];
+  commits: PullCommit[];
   mergeMethod?: string;
   refuseMerge?: boolean;
 };
@@ -144,6 +148,7 @@ export class FakeGitHub implements GitHubApi {
       files: pull.files ?? [],
       requestedReviewers: [],
       comments: [],
+      commits: [],
       refuseMerge: pull.refuseMerge,
     };
     this.pulls.set(pull.number, state);
@@ -334,6 +339,10 @@ export class FakeGitHub implements GitHubApi {
     return this.pulls.get(pullNumber)?.files ?? [];
   }
 
+  async listPullCommits(pullNumber: number): Promise<PullCommit[]> {
+    return this.pulls.get(pullNumber)?.commits ?? [];
+  }
+
   async compareCommits(baseRef: string, headRef: string) {
     const baseSha = this.branches.get(baseRef) ?? baseRef;
     const headSha = this.branches.get(headRef) ?? headRef;
@@ -493,6 +502,7 @@ export class FakeGitHub implements GitHubApi {
       files: [],
       requestedReviewers: [],
       comments: [],
+      commits: [],
     });
     return {
       number,
@@ -656,6 +666,8 @@ export type EvalFixture = {
   failedSteps?: string[];
   log: string;
   cloudBehavior?: FakeCloudBehavior;
+  /** Comments people left on an earlier fix pull request, stored before the run starts. */
+  earlierFeedback?: string[];
 };
 
 export async function openEvalFixture(fixture: EvalFixture): Promise<{
@@ -663,6 +675,7 @@ export async function openEvalFixture(fixture: EvalFixture): Promise<{
   github: FakeGitHub;
   cloud: FakeCloudAgents;
   store: CaseStore;
+  feedback: FakeFeedback;
   outcome: Outcome;
   record: CaseRecord;
 }> {
@@ -732,12 +745,16 @@ export async function openEvalFixture(fixture: EvalFixture): Promise<{
     repos: [fullName],
     ...fixture.config,
   };
+  const now = (): Date => new Date("2026-12-02T12:00:00Z");
+  const feedback = new FakeFeedback({ settings: config.feedback, now });
+  await seedEarlierFeedback(feedback, fullName, fixture.earlierFeedback ?? []);
   const deps: Deps = {
     api: github,
     store,
     config,
     cloud,
-    now: () => new Date("2026-12-02T12:00:00Z"),
+    feedback: feedback.feedback,
+    now,
     log: () => {},
     simulated: true,
   };
@@ -748,7 +765,7 @@ export async function openEvalFixture(fixture: EvalFixture): Promise<{
   }
   const effective = effectiveConfigFor(config, fullName);
   void effective;
-  return { deps, github, cloud, store, outcome, record: outcome.record };
+  return { deps, github, cloud, store, feedback, outcome, record: outcome.record };
 }
 
 export async function evalCase(
@@ -764,4 +781,31 @@ export async function evalCase(
       [EVAL_FIXTURE_FILE]: JSON.stringify(fixture, null, 2),
     },
   };
+}
+
+async function seedEarlierFeedback(
+  fake: FakeFeedback,
+  repo: string,
+  comments: readonly string[],
+): Promise<void> {
+  const number = 41;
+  await fake.feedback.workOpened({
+    run: { id: "bc-00000000-0000-4000-8000-000000000041", url: null },
+    subject: { type: "pull_request", repo, number, url: `https://github.com/${repo}/pull/${number}` },
+    commits: [],
+  });
+  for (const [index, body] of comments.entries()) {
+    const item = parseGitHubFeedback("issue_comment", {
+      action: "created",
+      repository: { full_name: repo },
+      issue: { number, pull_request: {} },
+      comment: { id: index + 1, body, user: { login: "bob", type: "User" } },
+    });
+    if (item !== undefined) {
+      await fake.feedback.gitHubItem(item, {
+        ownLogin: async () => null,
+        commits: async () => [],
+      });
+    }
+  }
 }

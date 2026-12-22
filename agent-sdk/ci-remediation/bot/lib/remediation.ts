@@ -1,6 +1,7 @@
 import { effectiveConfigFor } from "./config.js";
 import { isFailedConclusion, judgePull, selectPull, settle, triageRun } from "./eligibility.js";
 import { repoFullName, type WorkflowRun } from "./github.js";
+import { withLock } from "./lock.js";
 import { type CheckState, decideGate, type Decision, type GatePr, summarizeChecks } from "./merge-gate.js";
 import {
   afterEvidence,
@@ -24,7 +25,6 @@ import {
   type FailedRunRecord,
   type FixPr,
   stackPrs,
-  withLock,
 } from "./state.js";
 
 export type Outcome =

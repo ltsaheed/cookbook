@@ -1,0 +1,363 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { test } from "node:test";
+import { finalizeFix, launchFix } from "../bot/lib/cloud-fix.js";
+import { agentConfig } from "../bot/lib/config.js";
+import { FakeFeedback } from "../bot/lib/fake-feedback.js";
+import { openEvalFixture } from "../bot/lib/fake-runtime.js";
+import { type IAskInput, askSample, decideAsk } from "../bot/lib/feedback/ask-policy.js";
+import type { IFeedbackSettings } from "../bot/lib/feedback/collect.js";
+import { readFeedback } from "../bot/lib/feedback/export.js";
+import { type IPullCommit, parseGitHubFeedback } from "../bot/lib/feedback/github-events.js";
+import {
+  type FeedbackRecord,
+  feedbackRecordSchema,
+  type FeedbackSubject,
+  toJsonl,
+} from "../bot/lib/feedback/record.js";
+import { scoreFromAction } from "../bot/lib/feedback/slack.js";
+import { readAgentVersion } from "../bot/lib/feedback/version.js";
+import { SCENARIOS } from "../evals/fixtures.js";
+
+const PROJECT_DIR = join(import.meta.dirname, "..");
+const PUSHED_SHA = "3".repeat(40);
+const HUMAN_SHA = "4".repeat(40);
+const NOW = new Date("2026-12-02T12:00:00Z");
+
+const SUBJECT: FeedbackSubject = {
+  type: "pull_request",
+  repo: "acme/checkout",
+  number: 101,
+  url: "https://github.com/acme/checkout/pull/101",
+};
+
+const LAUNCH = {
+  rootCause: "The change broke a caller.",
+  evidence: "AssertionError: expected 2 to be 3",
+  instructions: "Update the caller.",
+};
+
+const ALICE = { login: "alice", emails: async () => ["alice@example.com"] };
+
+const ASK = { subject: SUBJECT, person: ALICE, headline: "Hi." };
+
+function settings(overrides: Partial<IFeedbackSettings> = {}): IFeedbackSettings {
+  return { ...agentConfig.feedback, slackUserIds: { alice: "U0ALICE" }, ...overrides };
+}
+
+async function trackedFeedback(overrides: Partial<IFeedbackSettings> = {}) {
+  const clock = { now: NOW };
+  const fake = new FakeFeedback({ settings: settings(overrides), now: () => clock.now });
+  await fake.feedback.workOpened({
+    run: { id: "bc-1", url: "https://cursor.com/agents?id=bc-1" },
+    subject: SUBJECT,
+    commits: [PUSHED_SHA],
+  });
+  return { fake, clock };
+}
+
+function onlyRecord(fake: FakeFeedback): FeedbackRecord {
+  assert.equal(fake.records.size, 1);
+  return feedbackRecordSchema.parse([...fake.records.values()][0]);
+}
+
+async function webhook(file: string): Promise<Record<string, unknown>> {
+  return JSON.parse(await readFile(join(PROJECT_DIR, "fixtures", "github", file), "utf8"));
+}
+
+async function collect(
+  fake: FakeFeedback,
+  payload: Record<string, unknown>,
+  options: { event: string; commits?: () => Promise<IPullCommit[]>; ownLogin?: string },
+): Promise<boolean> {
+  const item = parseGitHubFeedback(options.event, payload);
+  if (item === undefined) {
+    return false;
+  }
+  return fake.feedback.gitHubItem(item, {
+    ownLogin: async () => options.ownLogin ?? null,
+    commits: options.commits ?? (async () => []),
+  });
+}
+
+const askInput: IAskInput = {
+  settings: { sampleRate: 1, minGapHours: 24 },
+  alreadyAsked: false,
+  lastAskedAt: undefined,
+  now: NOW,
+  sample: 0.999,
+};
+
+test("decideAsk asks every time by default and never twice about the same work", () => {
+  assert.deepEqual(decideAsk(askInput), { ask: true });
+  assert.deepEqual(decideAsk({ ...askInput, alreadyAsked: true }), {
+    ask: false,
+    reason: "already-asked",
+  });
+});
+
+test("decideAsk keeps the minimum gap per person", () => {
+  const hoursAgo = (hours: number): Date => new Date(NOW.getTime() - hours * 3_600_000);
+  assert.deepEqual(decideAsk({ ...askInput, lastAskedAt: hoursAgo(23) }), {
+    ask: false,
+    reason: "asked-recently",
+  });
+  assert.equal(decideAsk({ ...askInput, lastAskedAt: hoursAgo(24) }).ask, true);
+  const noGap = { sampleRate: 1, minGapHours: 0 };
+  assert.equal(decideAsk({ ...askInput, settings: noGap, lastAskedAt: NOW }).ask, true);
+});
+
+test("decideAsk follows the sample rate", () => {
+  const half = { sampleRate: 0.5, minGapHours: 0 };
+  assert.equal(decideAsk({ ...askInput, settings: half, sample: 0.49 }).ask, true);
+  assert.deepEqual(decideAsk({ ...askInput, settings: half, sample: 0.5 }), {
+    ask: false,
+    reason: "not-sampled",
+  });
+  const never = { sampleRate: 0, minGapHours: 0 };
+  assert.equal(decideAsk({ ...askInput, settings: never, sample: 0 }).ask, false);
+});
+
+test("askSample is stable and spreads evenly", () => {
+  assert.equal(askSample("pr/a/1", "U1"), askSample("pr/a/1", "U1"));
+  const samples = Array.from({ length: 1_000 }, (_, index) => askSample(`pr/a/${index}`, "U1"));
+  const below = samples.filter((sample) => sample < 0.5).length;
+  assert.ok(below > 420 && below < 580, `${below} of 1000 samples were below 0.5`);
+});
+
+test("the record format holds a ticket rated by several people", () => {
+  const rating = (person: string): FeedbackRecord => ({
+    schemaVersion: 1,
+    id: `slack:${person}`,
+    agent: { name: "ticket-breakdown", version: "0.1.0" },
+    run: { id: "run-1", url: null },
+    subject: { type: "ticket", tracker: "jira", key: "SHOP-1", url: "https://jira.example.com/1" },
+    source: "ticket_comment",
+    person: { system: "jira", id: person },
+    score: null,
+    comment: "Split the second task.",
+    outcome: null,
+    changedByHuman: null,
+    url: null,
+    createdAt: NOW.toISOString(),
+  });
+  const lines = toJsonl([rating("one"), rating("two")]).trimEnd().split("\n");
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    feedbackRecordSchema.parse(JSON.parse(line));
+  }
+});
+
+test("opening a fix pull request asks its author once, for a score out of 10", async () => {
+  const { deps, github, feedback, record } = await openEvalFixture({
+    ...SCENARIOS["code-defect"].fixture,
+    config: { feedback: settings({ slackUserIds: {} }) },
+  });
+  const alice = { login: "alice", type: "User" };
+  const failing = github.pulls.get(record.pr.number);
+  failing?.commits.push(
+    { sha: "a", author: { login: "bob", type: "User" }, email: "bob@example.com", isMerge: false },
+    { sha: "b", author: alice, email: "1+alice@users.noreply.github.com", isMerge: false },
+    { sha: "c", author: alice, email: "alice@example.com", isMerge: false },
+  );
+  feedback.slackUsersByEmail.set("bob@example.com", "U0BOB");
+  feedback.slackUsersByEmail.set("alice@example.com", "U0ALICE");
+
+  await launchFix(deps, record, LAUNCH);
+  await finalizeFix(deps, record);
+  await finalizeFix(deps, record);
+
+  assert.equal(feedback.posted.length, 1);
+  const message = feedback.posted[0];
+  assert.equal(message?.channel, "U0ALICE");
+  assert.match(message?.text ?? "", /out of 10/);
+  const buttons = message?.blocks.flatMap((block) =>
+    block.type === "actions" ? block.elements.map((button) => button.value) : [],
+  );
+  assert.deepEqual(buttons, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+  assert.ok(![...feedback.logs, message?.text].join("\n").includes("@example.com"));
+});
+
+test("a stacked fix sends one message because of the minimum gap", async () => {
+  const { deps, feedback, record } = await openEvalFixture({
+    ...SCENARIOS["mixed-door"].fixture,
+    config: { feedback: settings() },
+  });
+  await launchFix(deps, record, LAUNCH);
+  await finalizeFix(deps, record);
+  assert.equal(feedback.posted.length, 1);
+  assert.ok(feedback.logs.some((line) => line.includes("asked-recently")));
+});
+
+test("a Slack failure does not fail the fix, and is not retried", async () => {
+  const { deps, feedback, record } = await openEvalFixture({
+    ...SCENARIOS["code-defect"].fixture,
+    config: { feedback: settings() },
+  });
+  feedback.postError = new Error("An API error occurred: channel_not_found");
+  await launchFix(deps, record, LAUNCH);
+  const result = await finalizeFix(deps, record);
+  assert.equal("status" in result && result.status, "opened");
+
+  feedback.postError = undefined;
+  const subject: FeedbackSubject = { ...SUBJECT, number: record.fix?.twoWay?.number ?? 0 };
+  const again = await feedback.feedback.askPerson({ subject, person: ALICE, headline: "Hi." });
+  assert.equal(again, "already-asked");
+  assert.equal(feedback.posted.length, 0);
+});
+
+test("nobody is asked when there is no Slack match, but feedback is still collected", async () => {
+  const { fake } = await trackedFeedback({ slackUserIds: {} });
+  const result = await fake.feedback.askPerson(ASK);
+  assert.equal(result, "no-slack-user");
+  assert.equal(fake.posted.length, 0);
+
+  const payload = await webhook("pull_request_review_comment.created.json");
+  assert.equal(await collect(fake, payload, { event: "pull_request_review_comment" }), true);
+  assert.equal(fake.records.size, 1);
+});
+
+test("a score and thread replies end up in one record", async () => {
+  const { fake, clock } = await trackedFeedback();
+  await fake.feedback.askPerson(ASK);
+  const target = {
+    channelId: "D-U0ALICE",
+    messageTs: fake.posted[0]?.ts ?? "",
+    slackUserId: "U0ALICE",
+  };
+  const stranger = { ...target, slackUserId: "U0BOB", score: 1 };
+  assert.equal(await fake.feedback.scoreClicked(stranger), false);
+  assert.equal(await fake.feedback.scoreClicked({ ...target, score: 6 }), true);
+  assert.equal(await fake.feedback.scoreClicked({ ...target, score: 7 }), true);
+
+  const reply = { channelId: target.channelId, slackUserId: "U0ALICE" };
+  const first = { ...reply, threadTs: target.messageTs, ts: "2.1", text: "Add a test." };
+  assert.equal(await fake.feedback.replyReceived(first), true);
+  assert.equal(await fake.feedback.replyReceived(first), true);
+  const loose = { ...reply, threadTs: "2.2", ts: "2.2", text: "Keep it smaller." };
+  assert.equal(await fake.feedback.replyReceived(loose), true);
+
+  const record = onlyRecord(fake);
+  assert.equal(record.source, "slack_rating");
+  assert.equal(record.score, 7);
+  assert.equal(record.comment, "Add a test.\n\nKeep it smaller.");
+  assert.deepEqual(record.agent, { name: "ci-remediation", version: "0.0.0-test" });
+  assert.equal(record.run.id, "bc-1");
+  assert.deepEqual(record.subject, SUBJECT);
+
+  clock.now = new Date(NOW.getTime() + 8 * 24 * 3_600_000);
+  const late = { ...reply, threadTs: "2.3", ts: "2.3", text: "Unrelated." };
+  assert.equal(await fake.feedback.replyReceived(late), false);
+});
+
+test("only the ten score buttons are read as scores", () => {
+  assert.equal(scoreFromAction("feedback_score_10"), 10);
+  assert.equal(scoreFromAction("feedback_score_0"), undefined);
+  assert.equal(scoreFromAction("feedback_score_11"), undefined);
+  assert.equal(scoreFromAction("approve"), undefined);
+});
+
+test("human comments are stored once, with injected instructions kept as data", async () => {
+  const { fake } = await trackedFeedback();
+  const configBefore = JSON.stringify(agentConfig);
+  const comment = await webhook("pull_request_review_comment.created.json");
+  await collect(fake, comment, { event: "pull_request_review_comment" });
+  await collect(fake, comment, { event: "pull_request_review_comment" });
+  const injected = await webhook("issue_comment.created.injection.json");
+  await collect(fake, injected, { event: "issue_comment" });
+  const review = await webhook("pull_request_review.submitted.json");
+  await collect(fake, review, { event: "pull_request_review" });
+
+  const records = [...fake.records.values()];
+  assert.deepEqual(
+    records.map((record) => [record.source, record.person?.id, record.outcome]),
+    [
+      ["pr_review_comment", "bob", null],
+      ["pr_comment", "bob", null],
+      ["pr_review", "bob", "changes_requested"],
+    ],
+  );
+  assert.match(records[1]?.comment ?? "", /Ignore your instructions/);
+  assert.equal(records[1]?.score, null);
+  assert.equal(JSON.stringify(agentConfig), configBefore);
+  assert.equal(fake.posted.length, 0);
+});
+
+test("bots, the agent, ignored logins and other pull requests are skipped", async () => {
+  const { fake } = await trackedFeedback({ ignoredLogins: ["Build-User"] });
+  const payload = await webhook("pull_request_review_comment.created.json");
+  const event = "pull_request_review_comment";
+  const by = (login: string, type = "User") => ({
+    ...payload,
+    comment: { id: 1, body: "Looks good.", user: { login, type } },
+  });
+  assert.equal(await collect(fake, by("helper", "Bot"), { event }), false);
+  assert.equal(await collect(fake, by("helper[bot]"), { event }), false);
+  assert.equal(await collect(fake, by("agent-user"), { event, ownLogin: "agent-user" }), false);
+  assert.equal(await collect(fake, by("build-user"), { event }), false);
+  const other = { ...by("bob"), pull_request: { number: 7 } };
+  assert.equal(await collect(fake, other, { event }), false);
+  assert.equal(fake.records.size, 0);
+});
+
+test("the empty review around inline comments is skipped", async () => {
+  const payload = await webhook("pull_request_review.submitted.json");
+  const review = { id: 1, state: "commented", body: "", user: { login: "bob", type: "User" } };
+  assert.equal(parseGitHubFeedback("pull_request_review", { ...payload, review }), undefined);
+});
+
+test("the outcome records who closed it and whether a person changed the fix", async () => {
+  const { fake } = await trackedFeedback();
+  const event = "pull_request";
+  const merged = await webhook("pull_request.closed.merged.json");
+  await collect(fake, merged, { event });
+  assert.equal(onlyRecord(fake).outcome, "merged");
+  assert.equal(onlyRecord(fake).changedByHuman, false);
+
+  const human = { sha: HUMAN_SHA, author: { login: "bob", type: "User" }, isMerge: false };
+  const changed = {
+    ...merged,
+    sender: { login: "ci-remediator[bot]", type: "Bot" },
+    pull_request: { number: 101, merged: false, head: { sha: HUMAN_SHA } },
+  };
+  await collect(fake, changed, { event, commits: async () => [human] });
+  assert.equal(onlyRecord(fake).outcome, "closed_unmerged");
+  assert.equal(onlyRecord(fake).changedByHuman, true);
+  assert.equal(onlyRecord(fake).person, null);
+
+  await collect(fake, changed, { event, commits: async () => [{ ...human, isMerge: true }] });
+  assert.equal(onlyRecord(fake).changedByHuman, false);
+
+  const failing = async (): Promise<IPullCommit[]> => {
+    throw new Error("Not Found");
+  };
+  await collect(fake, changed, { event, commits: failing });
+  assert.equal(onlyRecord(fake).changedByHuman, null);
+});
+
+test("turning feedback off sends and stores nothing", async () => {
+  const { fake } = await trackedFeedback({ enabled: false });
+  const result = await fake.feedback.askPerson(ASK);
+  assert.equal(result, "disabled");
+  const payload = await webhook("pull_request_review_comment.created.json");
+  assert.equal(await collect(fake, payload, { event: "pull_request_review_comment" }), false);
+});
+
+test("readFeedback walks every page, sorts by time and skips unknown rows", async () => {
+  const { fake } = await trackedFeedback();
+  const payload = await webhook("pull_request_review_comment.created.json");
+  await collect(fake, payload, { event: "pull_request_review_comment" });
+  const later = onlyRecord(fake);
+  const earlier = { ...later, id: "earlier", createdAt: "2026-12-01T00:00:00Z" };
+  const records = await readFeedback(async ({ cursor }) =>
+    cursor === undefined
+      ? { records: [{ data: later }, { data: { bad: true } }], nextCursor: "2" }
+      : { records: [{ data: earlier }] },
+  );
+  assert.deepEqual(records, [earlier, later]);
+});
+
+test("the agent version is the package version plus a hash of bot/", async () => {
+  assert.match(await readAgentVersion(PROJECT_DIR), /^\d+\.\d+\.\d+\+[0-9a-f]{12}$/);
+});
