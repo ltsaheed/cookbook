@@ -1,0 +1,7 @@
+node_modules
+.env
+.env.local
+.agent-serve
+memory
+dist
+coverage
