@@ -4,6 +4,7 @@
     "id": 1,
     "name": "checkout",
     "full_name": "acme/checkout",
+    "html_url": "https://github.com/acme/checkout",
     "owner": {
       "login": "acme",
       "id": 2
