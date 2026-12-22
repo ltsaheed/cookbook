@@ -156,7 +156,7 @@ By instruction:
 
 ## Telemetry (OTLP)
 
-Agent SDK exports OpenTelemetry traces, metrics, and logs over OTLP when standard `OTEL_*` environment variables are configured (see `.env.example`). When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, export stays off.
+When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the Agent SDK automatically exports OpenTelemetry traces, logs, and token/cost metrics to any OpenTelemetry-compatible endpoint (see `.env.example`); when unset, export stays off. This telemetry is primarily used for downstream analysis, observability, and feeding agents such as a FinOps analysis agent.
 
 For local runs:
 
