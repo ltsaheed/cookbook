@@ -26,7 +26,7 @@ A copyable Cursor skill that audits a repository for what would stop a coding ag
 
 ## Agent SDK
 
-Copyable agents defined as `@grok/agent-sdk` projects. Each example keeps its prompt, tools, and channels under `bot/`, with evals beside that folder.
+Copyable agents defined as `@grok/agent-sdk` projects. Each example is a pnpm project: prompt, tools, and channels under `bot/`, unit tests in `test/`.
 
 ### [Agent SDK examples](agent-sdk)
 

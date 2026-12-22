@@ -12,13 +12,16 @@ Follow `agent-sdk/CODING-STANDARDS.md`. Bugbot enforces the same contract from `
 
 Required in each example:
 
-- `README.md`, `AGENTS.md`, `package.json`, `package-lock.json`, `tsconfig.json`, `.gitignore`
+- `README.md`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `.gitignore`, and `test/`
 - `bot/agent.ts` default-exporting `defineAgent`
 - `bot/instructions.md` as the served prompt
-- `evals/evals.config.ts` and at least one `evals/**/*.eval.ts`
+- `"packageManager": "pnpm@10.9.0"`
+- `pnpm check` runs `pnpm typecheck && pnpm test && pnpm validate` (`tsc -p tsconfig.json --noEmit`, `node --import tsx --test` on `test/**/*.test.ts`, and `agent-sdk validate --dir .`)
+
+`AGENTS.md` and `evals/` are optional. Add `evals/` only for model-turn cases, with `evals/evals.config.ts` and at least one suite. Unit tests stay in `test/`.
 
 Allowed `bot/` entries: `agent.ts`, `instructions.md`, `instructions.ts`, `instructions/`, `tools/`, `skills/`, `mcp-connections/`, `host-connections/`, `subagents/`, `extensions/`, `channels/`, `hooks/`, `artifacts.ts`, `schedules/`, `reminders/`, `sandbox/`, `lib/`.
 
-One tool per `bot/tools/<name>.ts`. The filename is the tool name. Declare `effect`. Keep imports at the top. Evals live at the project root, gate `t.succeeded()` plus the tool decision, and stay off exact reply wording. Hooks only observe. Durable memory goes in `ctx.host.kv` or `ctx.host.files`.
+One tool per `bot/tools/<name>.ts`. The filename is the tool name. Declare `effect`. Keep imports at the top. When evals exist they live at the project root, gate `t.succeeded()` plus the tool decision, and stay off exact reply wording. Hooks only observe. Durable memory goes in `ctx.host.kv` or `ctx.host.files`.
 
-Run Node 22.13+, never Bun. From the example directory, `npm run check` and `agent-sdk validate --dir .` must pass before the example is done.
+Run Node 22.13+ with pnpm, never Bun and never a committed `package-lock.json`. From the example directory, `pnpm check` must pass before the example is done.

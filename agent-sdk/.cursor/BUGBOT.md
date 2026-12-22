@@ -10,18 +10,21 @@ Each example is a directory `<slug>/` whose name matches `[A-Za-z0-9][A-Za-z0-9_
 
 Required:
 
-- `README.md` with what the agent does, `npm run check`, and `agent-sdk validate --dir .`
-- `AGENTS.md` stating that the served prompt is `bot/instructions.md`
-- `package.json` with `"private": true`, `"type": "module"`, `"engines": { "node": ">=22.13.0" }`, `"check": "tsc --noEmit"`, `"dev": "agent-sdk dev"`, and dependencies limited to `@grok/agent-sdk` and `zod` unless the README justifies another package
-- `package-lock.json`
-- `tsconfig.json` with `strict`, `noEmit`, and `include` covering `bot/**/*` and `evals/**/*`
-- `.gitignore` listing `node_modules`, `.env`, `.env.local`, `.agent-serve`, and `memory`
+- `README.md` with what the agent does and how to run `pnpm check`
+- `package.json` with `"private": true`, `"type": "module"`, `"packageManager": "pnpm@10.9.0"`, `"engines": { "node": ">=22.13.0" }`, and a `@grok/agent-sdk` dependency. Other dependencies need a reason in the README
+- scripts `typecheck` (`tsc -p tsconfig.json --noEmit`), `test` (`node --import tsx --test` over `test/**/*.test.ts`), `validate` (`agent-sdk validate --dir .`), and `check` (`pnpm typecheck && pnpm test && pnpm validate`)
+- `pnpm-lock.yaml`
+- `test/` with unit tests that the `test` script runs
+- `tsconfig.json` with `strict`, `noEmit`, and `include` covering `bot/**/*.ts` and `test/**/*.ts` (and `evals/**/*.ts` when `evals/` exists)
+- `.gitignore` listing `node_modules`, `.env`, `.env.*`, `.agent-serve`, and `memory`
 - `bot/agent.ts` default-exporting `defineAgent`
 - `bot/instructions.md` (or `bot/instructions.ts` / `bot/instructions/` when the prompt is generated or split)
-- `evals/evals.config.ts` default-exporting `defineEvalConfig` with `maxConcurrency` at most 200
-- at least one `evals/**/*.eval.ts`
 
-Flag Bun (`bun.lock`, `bunfig.toml`, a Bun shebang) and a committed `.env`, secret, or live token.
+`AGENTS.md` is optional. When it is present, it keeps the served prompt in `bot/instructions.md`.
+
+`evals/` is optional. Do not flag a template that omits it. When `evals/` is present, require `evals/evals.config.ts` default-exporting `defineEvalConfig` with `maxConcurrency` at most 200, and at least one `evals/**/*.eval.ts`.
+
+Flag npm as the package manager for the template: a committed `package-lock.json`, an `npm` install instruction that replaces pnpm, or a `check` script that only runs `tsc --noEmit`. Flag Bun (`bun.lock`, `bunfig.toml`, a Bun shebang) and a committed `.env`, secret, or live token. Flag unit tests that live in `tests/` rather than `test/`.
 
 ## Discovery paths
 

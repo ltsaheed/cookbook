@@ -28,31 +28,44 @@ A slug matches `[A-Za-z0-9][A-Za-z0-9_-]*`. `v1`, `playground`, and `docs` are r
 ```text
 <slug>/
 ├── README.md                 cookbook page: what it does and how to run it
-├── AGENTS.md                 notes for coding agents editing the project
-├── package.json
-├── package-lock.json
+├── package.json              pnpm; check runs typecheck, test, and validate
+├── pnpm-lock.yaml
 ├── tsconfig.json
 ├── .gitignore
 ├── bot/
 │   ├── agent.ts              defineAgent
 │   └── instructions.md       always-on prompt
-└── evals/
-    ├── evals.config.ts
-    └── <suite>.eval.ts       at least one suite
+└── test/                     unit tests (`*.test.ts`)
 ```
 
-`README.md` tells a reader how to install, how to run `npm run check`, and how to run `agent-sdk validate --dir .`. It states that model turns need `CURSOR_API_KEY` and that `validate`, `info`, and `tool call` do not.
+`AGENTS.md` and `evals/` are optional. Add `AGENTS.md` when coding agents need notes beyond the README. The served prompt stays `bot/instructions.md`. Add `evals/` when the template has model-turn cases:
 
-`AGENTS.md` is for the coding agent editing the repo. The served prompt is `bot/instructions.md`. Keep that split.
+```text
+├── AGENTS.md                 optional notes for coding agents
+└── evals/                    optional
+    ├── evals.config.ts
+    └── <suite>.eval.ts
+```
 
-`package.json` is private, `"type": "module"`, and depends on `@grok/agent-sdk` and `zod`. Scripts:
+`README.md` tells a reader how to install with pnpm and how to run `pnpm check`. It states that model turns need `CURSOR_API_KEY` and that `validate`, `info`, and `tool call` do not.
 
-- `"check": "tsc --noEmit"`
-- `"dev": "agent-sdk dev"`
+Templates use pnpm. `package.json` sets `"packageManager": "pnpm@10.9.0"`, `"private": true`, and `"type": "module"`. Depend on `@grok/agent-sdk`. Add other packages, including `zod`, only when the template uses them, and say why in the README. Dev dependencies include `typescript`, `tsx`, and `@types/node`. Scripts:
 
-`engines.node` is `>=22.13.0`. `tsconfig.json` is strict, `noEmit`, and includes `bot/**/*` and `evals/**/*`. tsx runs the project and does not typecheck it, so `npm run check` is the typecheck.
+```json
+{
+  "typecheck": "tsc -p tsconfig.json --noEmit",
+  "test": "node --import tsx --test \"test/**/*.test.ts\"",
+  "validate": "agent-sdk validate --dir .",
+  "dev": "agent-sdk dev --dir .",
+  "check": "pnpm typecheck && pnpm test && pnpm validate"
+}
+```
 
-`.gitignore` covers `node_modules`, `.env`, `.env.local`, `.agent-serve`, and `memory`. Commit `package-lock.json`. Leave extra npm dependencies out unless the example cannot work without them, and say why in the README.
+When `evals/` contains unit tests, the `test` script also includes `evals/**/*.test.ts`. `check` is the gate: typecheck, unit tests, and `agent-sdk validate`. A `check` script that only runs `tsc --noEmit` does not meet this contract.
+
+`engines.node` is `>=22.13.0`. `tsconfig.json` is strict, `noEmit`, and includes `bot/**/*.ts` and `test/**/*.ts`. Include `evals/**/*.ts` when that directory exists. tsx runs tests and does not typecheck them; `pnpm typecheck` does.
+
+`.gitignore` covers `node_modules`, `.env`, `.env.*`, `.agent-serve`, and `memory`. Commit `pnpm-lock.yaml`. Do not commit `package-lock.json`. `agent-sdk init` writes an npm lockfile; replace it by setting `packageManager` and running `pnpm install` from the example directory.
 
 ## `bot/` discovery
 
@@ -119,7 +132,9 @@ Slack, Teams, and GitHub channels come from the SDK packs (`slackChannel`, `team
 
 ### Evals
 
-`evals/evals.config.ts` default-exports `defineEvalConfig`. `maxConcurrency` is at most `200` (the scaffold uses `20`).
+Add `evals/` when the template needs model-turn cases. A template that only has deterministic unit tests keeps those in `test/` and omits `evals/`.
+
+When `evals/` is present, `evals/evals.config.ts` default-exports `defineEvalConfig`. `maxConcurrency` is at most `200` (the scaffold uses `20`).
 
 Each `evals/**/*.eval.ts` is a suite. The case id is the path under `evals/` (or an explicit `id`). A suite exports `defineEval` with either `test` or `cases`.
 
@@ -135,7 +150,7 @@ Exact reply sentences are out of scope. Keep a suite to a handful of gates. Pin 
 
 - Imports stay at the top of the module.
 - A `switch` on a discriminated union or an event type ends with a `never` check in `default`.
-- `*.test.ts` and `*.spec.ts` next to a hook are unit tests. Discovery skips them.
+- Unit tests live in `test/**/*.test.ts`. Discovery skips a `*.test.ts` left next to a hook.
 
 ### Secrets
 
@@ -146,10 +161,10 @@ Examples use environment names (`CURSOR_API_KEY`, webhook secrets, `LINEAR_WEBHO
 From the example directory:
 
 ```bash
-npm run check
-npx --yes "@grok/agent-sdk@0.7.4" validate --dir .
-npx --yes "@grok/agent-sdk@0.7.4" info --dir . --json
-npx --yes "@grok/agent-sdk@0.7.4" eval --dir . --list
+pnpm install
+pnpm check
 ```
+
+`pnpm check` runs typecheck, the `test/` suite, and `agent-sdk validate --dir .`. When the template has evals, also run `pnpm exec agent-sdk eval --dir . --list`. `info` is available as `pnpm exec agent-sdk info --dir . --json`.
 
 `validate` exits non-zero on errors. When `info` omits a tool or channel, the file is in the wrong directory or has the wrong extension. Fix the path before adding a second copy of the definition.
