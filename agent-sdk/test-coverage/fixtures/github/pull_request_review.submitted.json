@@ -1,0 +1,54 @@
+{
+  "action": "submitted",
+  "repository": {
+    "id": 1,
+    "name": "repo",
+    "full_name": "owner/repo",
+    "html_url": "https://github.com/owner/repo",
+    "owner": {
+      "login": "owner",
+      "id": 2
+    },
+    "private": true
+  },
+  "sender": {
+    "login": "bob",
+    "id": 11,
+    "type": "User"
+  },
+  "pull_request": {
+    "number": 101,
+    "title": "test(auth): cover expired session tokens",
+    "html_url": "https://github.com/owner/repo/pull/101",
+    "state": "open",
+    "merged": false,
+    "user": {
+      "login": "alice",
+      "id": 10,
+      "type": "User"
+    },
+    "head": {
+      "ref": "cursor/tests-20261201",
+      "sha": "3333333333333333333333333333333333333333",
+      "repo": {
+        "full_name": "owner/repo"
+      }
+    },
+    "base": {
+      "ref": "main",
+      "sha": "2222222222222222222222222222222222222222"
+    }
+  },
+  "review": {
+    "id": 7003,
+    "state": "changes_requested",
+    "body": "These tests pass even when the check is removed.",
+    "html_url": "https://github.com/owner/repo/pull/101#pullrequestreview-7003",
+    "submitted_at": "2026-12-02T12:07:00Z",
+    "user": {
+      "login": "bob",
+      "id": 11,
+      "type": "User"
+    }
+  }
+}

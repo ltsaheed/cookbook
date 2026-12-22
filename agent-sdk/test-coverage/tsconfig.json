@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["bot/**/*", "evals/**/*", "test/**/*"]
+  "include": ["bot/**/*", "evals/**/*", "test/**/*", "scripts/**/*"]
 }

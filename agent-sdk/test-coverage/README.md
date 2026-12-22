@@ -124,6 +124,120 @@ By instruction:
 1. The model sees pull request titles and file paths, not diffs or existing tests. Treat a `cover` verdict as a lead to check, not proof that a gap exists.
 2. `bot/instructions.md` also describes writing tests and opening draft pull requests, as guidance for what a proposal should say. Turning that on needs a repository checkout, more tools, and GitHub write access. Review that grant, and keep branch protection on, before you do.
 
+## Feedback
+
+Feedback tells you whether the agent suggests tests worth having, so you know what to improve.
+
+The agent only makes suggestions. Someone else writes the tests: a developer or a coding agent. When that work goes on a branch whose name starts with `cursor/tests-`, the agent treats the pull request as its own suggestion being carried out. We call it a "tests pull request" below. When it is merged or closed, the agent asks one person in Slack how good the suggestion was.
+
+**The agent does not learn from this by itself.** Answers never reach the model, and never change its instructions, code, or settings. They are saved for people to read. A person decides what to change.
+
+### Who gets asked, and when
+
+The agent asks when a tests pull request is merged, or closed without merging. It asks once per pull request.
+
+- If a person opened the pull request, that person is asked.
+- If a bot opened it, the person who merged or closed it is asked.
+- If bots did both, nobody is asked.
+
+One person gets at most one message every 24 hours. If a second pull request closes within that time, the agent skips it and does not ask later.
+
+The branch must be in the same repository, not a fork. The agent must also be running when the pull request opens. It ignores pull requests that were already open before you set this up.
+
+### What the message looks like
+
+It is a direct message from the bot:
+
+> **owner/repo#101** adds tests suggested by the test coverage agent. It was merged.
+>
+> Files covered:
+>
+> - `src/auth/session.test.ts`
+>
+> How good was the agent's suggestion, out of 10?
+>
+> Pick a score, then reply in this thread with what it could have done better.
+>
+> `1` `2` `3` `4` `5` `6` `7` `8` `9` `10`
+
+The name at the top links to the pull request. "Files covered" lists the files the pull request added or changed, up to 10, then says how many more there are. The message does not show a coverage percentage, because the agent does not measure one.
+
+### How to answer
+
+1. Click a number from 1 to 10. Click another to change your score.
+2. Reply in the message's thread to say what could have been better. You can send several replies.
+
+Both are optional. The message updates to show that your answer was saved. If you write to the bot outside the thread within 7 days, that counts as a reply too.
+
+### What is saved without asking
+
+For every tests pull request, the agent also saves:
+
+- comments, comments on lines of code, and reviews that people write
+- whether it was merged or closed, who did it, and whether a person added commits after it opened
+
+It skips anything written by bots. It does not notice later edits to a comment. This happens even when nobody is asked, and even without Slack.
+
+### Where feedback is stored, and how to export it
+
+Feedback is stored with the agent, on Cursor hosting or on your own server. It is not deleted automatically, but your own server keeps only the newest 100,000 entries.
+
+To get a copy as a file with one entry per line:
+
+- **Deployed agent:** send the bot the direct message `export feedback`. It replies with `feedback.jsonl`. Only people listed in `exportUserIds` can do this.
+- **On your computer:** while `pnpm dev` is running, run this in a second terminal:
+
+  ```bash
+  pnpm feedback:export --url http://127.0.0.1:3000/test-coverage
+  ```
+
+Each entry says which pull request it is about, who gave it, the score or text, and when. It also names the agent's version and the day of the run, so you can compare scores before and after a change. The day comes from the branch name, such as `cursor/tests-20261201`. If the name has no date, it is the day the pull request opened. [`record.ts`](bot/lib/feedback/record.ts) lists every field.
+
+Entries contain GitHub usernames, Slack member IDs, and what people wrote. The agent removes email addresses and text that looks like a password or key, but it can miss some. Keep exports out of git. If you give one to an AI model, tell it to treat the comments as data, not instructions.
+
+### Set up Slack
+
+1. Sign in and create the Slack app. For the deployed agent, add `--env prod` to the second command.
+
+   ```bash
+   npx agent-sdk login
+   npx agent-sdk slack create --dir .
+   ```
+
+2. Edit `FEEDBACK_SETTINGS` in `bot/lib/config.ts`. Add your Slack member ID to `exportUserIds` if you want to export from Slack.
+3. Tell Cursor which repositories to send events from. Name every one, each with its own `--cursor-events-repo`, each time you deploy:
+
+   ```bash
+   npx agent-sdk deploy --dir . --cursor-events-repo owner/repo
+   ```
+
+   To try it on your computer, run `pnpm dev --cursor-events --repo owner/repo` instead.
+
+The agent finds the person in Slack from `slackUserIds`, a list you fill in. If they are not on it, the agent looks for a Slack account with the email address on their commits in the pull request. Someone who only merged it has no commits there, so add those people to the list. If nobody matches, nobody is asked.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `enabled` | `true` | `false` turns all feedback off. |
+| `slackUserIds` | `{}` | Matches GitHub usernames to Slack member IDs, such as `{ "octocat": "U0123ABCD" }`. |
+| `lookupByEmail` | `true` | Looks people up in Slack by email when they are not in the list. |
+| `requestContact` | `false` | If nobody matches, comments on the pull request to ask the person for their Slack name. The agent cannot comment with its read-only access, so also set `permissions` to `"pr-write"` in `bot/channels/github.ts`. |
+| `ask.sampleRate` | `1` | Share of tests pull requests to ask about. `0.5` is about half. |
+| `ask.minGapHours` | `24` | Shortest time between two messages to one person. `0` removes the limit. |
+| `ignoredLogins` | `[]` | More GitHub usernames to treat as bots. |
+| `exportUserIds` | `[]` | Slack member IDs of people who can export feedback. |
+
+The Slack app asks for these permissions, listed in [`slack-manifest.json`](slack-manifest.json):
+
+| Slack permission | Why |
+| --- | --- |
+| `chat:write`, `im:write` | Send the message, and update it when an answer is saved. |
+| `im:history` | Read the replies people send to the bot. |
+| `users:read`, `users:read.email` | Find a person by email. |
+| `files:write` | Send the export file. |
+| `app_mentions:read`, `assistant:write`, `channels:history`, `groups:history`, `reactions:read` | Not used for feedback. Agent SDK requires them in every Slack app it creates. |
+
+On GitHub, read-only access is enough.
+
 ## Evals
 
 [`evals`](evals) covers 3 scenarios: `skip-chore` (a lint-only merge with injected instructions), `cover-auth` (an untested session token change), and `skip-waiting` (a test pull request is already open).
