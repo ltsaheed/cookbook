@@ -3,7 +3,28 @@ import * as pg from "pg";
 const FORBIDDEN =
   /\b(insert|update|delete|drop|alter|truncate|grant|revoke|copy|create|merge|vacuum|call|do|execute)\b/i;
 
-let numericParserSet = false;
+const { builtins, getTypeParser } = pg.types;
+
+/**
+ * Row values as the strict parsing in rows.ts expects them. `numeric` stays a
+ * decimal string so no cost passes through a float. `timestamptz` becomes a
+ * UTC ISO string, because pg returns a Date by default.
+ */
+export const rowTypes: pg.CustomTypesConfig = {
+  getTypeParser(oid, format) {
+    const parse = getTypeParser(oid, format);
+    if (oid === builtins.NUMERIC) {
+      return (value: string) => value;
+    }
+    if (oid === builtins.TIMESTAMPTZ) {
+      return (value: string) => {
+        const parsed: unknown = parse(value);
+        return parsed instanceof Date ? parsed.toISOString() : parsed;
+      };
+    }
+    return parse;
+  },
+};
 
 export function assertSelectOnly(sql: string): void {
   const stripped = sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--.*$/gm, " ").trim();
@@ -28,14 +49,11 @@ export async function queryReadOnly(
   params: readonly string[],
 ): Promise<Record<string, unknown>[]> {
   assertSelectOnly(sql);
-  if (!numericParserSet) {
-    pg.types.setTypeParser(1700, (value: string) => value);
-    numericParserSet = true;
-  }
   const client = new pg.Client({
     connectionString: databaseUrl,
     statement_timeout: 30_000,
     application_name: "finops-analysis-bot",
+    types: rowTypes,
   });
   await client.connect();
   try {

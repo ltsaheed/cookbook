@@ -11,8 +11,9 @@ agent-sdk validate --dir .
 agent-sdk info --dir . --json
 agent-sdk run --dir . --message "..."
 agent-sdk eval --dir .
-npm run check
-npm test
+pnpm check
+pnpm typecheck
+pnpm test
 ```
 
 Run the CLI under Node, never Bun.
@@ -31,14 +32,14 @@ Run the CLI under Node, never Bun.
 same change as the code. Do not leave it for a follow-up.
 
 - Update it when you add, remove, or rename a tool, an env variable, a
-  report section, a schema column, a Slack placeholder, a file, an npm
+  report section, a schema column, a Slack placeholder, a file, a pnpm
   script, or a dependency, and when you change a spend rule, the
   schedule, the model, the egress hosts, or the deploy steps.
-- `npm test` runs `tests/readme.test.ts`. It compares the README's tables,
+- `pnpm test` runs `test/readme.test.ts`. It compares the README's tables,
   template, layout, and links with the code and fails on a mismatch. Fix
   the README, not the test. Change the test only when the README's
   structure changes.
-- The test cannot check prose. Reread "How a run works", "Spend rules",
+- The test cannot check prose. Reread "How it works", "Spend rules",
   and "Change the report" after a behaviour change, and rerun any command
   whose output the README quotes.
 
@@ -58,8 +59,8 @@ same change as the code. Do not leave it for a follow-up.
 
 - `examples/<slug>/` holds the reference reports: `report.pdf`, one `page-N.png` per page, and `highlights.txt`. Look at the PNGs before changing `bot/lib/pdf.ts` or `bot/lib/theme.ts`.
 - Page 1 stays the cover with the day's results. Every page keeps the text header and the numbered footer.
-- After a renderer, theme, or sample-data change, run `npm run report:examples` (needs `pdftoppm`) and commit the output. `npm test` compares the committed PDFs with a fresh render.
-- `evals/report-design/` grades the cover, tables, charts, and tiles from the `marks` that `renderPdf` returns. Draw through `paint` and `fill` in `bot/lib/pdf.ts` so every string and rectangle is recorded. After a design change, update the contract at the top of `evals/report-design/checks.ts` and run `npm run eval:design`.
+- After a renderer, theme, or sample-data change, run `pnpm report:examples` (needs `pdftoppm`) and commit the output. `pnpm test` compares the committed PDFs with a fresh render.
+- `evals/report-design/` grades the cover, tables, charts, and tiles from the `marks` that `renderPdf` returns. Draw through `paint` and `fill` in `bot/lib/pdf.ts` so every string and rectangle is recorded. After a design change, update the contract at the top of `evals/report-design/checks.ts` and run `pnpm eval:design`.
 
 ## Pointers
 

@@ -3,10 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import * as pg from "pg";
+
 import { ident } from "../schema/assumed-schema.js";
-import { assertSelectOnly } from "../bot/lib/db.js";
+import { assertSelectOnly, rowTypes } from "../bot/lib/db.js";
 import { loadConfig, REPORT_CRON_UTC } from "../bot/lib/config.js";
 import { projectRoot } from "../bot/lib/paths.js";
+import { parseSession, parseTurn } from "../bot/lib/rows.js";
+import { readSampleFile } from "../bot/lib/sample.js";
 import { renderSeed } from "../scripts/render-seed.js";
 import { sessionsSelectSql } from "../scripts/query-sessions.js";
 import { turnsSelectSql } from "../scripts/query-turns.js";
@@ -41,6 +45,22 @@ test("renaming a column changes only the schema interpolation", () => {
   assert.notEqual(sql, remapped);
 });
 
+test("rows parse with started_at and cost_usd as Postgres sends them", () => {
+  const { TIMESTAMPTZ, NUMERIC } = pg.types.builtins;
+  const fromPostgres = {
+    started_at: rowTypes.getTypeParser(TIMESTAMPTZ, "text")("2026-12-21 17:15:00.25+02"),
+    cost_usd: rowTypes.getTypeParser(NUMERIC, "text")("1.005000"),
+  };
+  const sample = readSampleFile();
+  for (const row of [
+    parseTurn({ ...asObject(sample.turns[0]), ...fromPostgres }),
+    parseSession({ ...asObject(sample.sessions[0]), ...fromPostgres }),
+  ]) {
+    assert.equal(row.started_at, "2026-12-21T15:15:00.250Z");
+    assert.equal(row.cents, 101);
+  }
+});
+
 test("seed.sql matches the generator", () => {
   const committed = fs.readFileSync(path.join(projectRoot(), "sample-data", "seed.sql"), "utf8");
   assert.equal(renderSeed(), committed);
@@ -61,6 +81,11 @@ test("timezone and Slack config fail closed, and the cron is set only in code", 
     }),
   );
 });
+
+function asObject(value: unknown): object {
+  assert.ok(value !== null && typeof value === "object");
+  return value;
+}
 
 function sqlColumns() {
   return {
