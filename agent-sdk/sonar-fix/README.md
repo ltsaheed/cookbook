@@ -93,6 +93,8 @@ Review pull requests from this agent like any other change, and keep branch prot
 
 ## Telemetry (OTLP)
 
+Telemetry works automatically once you point it at an OpenTelemetry endpoint. The Agent SDK sends traces (how each run unfolds) and token/cost metrics to any OpenTelemetry-compatible collector as soon as `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and stays off entirely when that variable is unset. The exported data is primarily for downstream analysis and observability — for example, tracking usage and cost in Grafana — and for feeding other agents that consume it, such as the FinOps analysis agent.
+
 Agent SDK exports OpenTelemetry traces, metrics, and logs over OTLP when standard `OTEL_*` environment variables are configured (see `.env.example`). When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, export stays off.
 
 For local runs:
