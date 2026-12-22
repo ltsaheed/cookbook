@@ -155,7 +155,7 @@ The agent writes a plan but does not open pull requests. So it looks for the pul
 - The agent claimed the ticket, and did not hand it back.
 - The ticket key, such as `ACME-42`, is in the pull request's branch name or title. A pull request that the agent recorded on a claimed ticket also counts.
 
-It only sees pull requests in the repositories you list in `watchedRepos`.
+It only sees pull requests in the repositories you name when you [deploy or start it](#set-it-up).
 
 ### Who gets asked, and when
 
@@ -206,20 +206,23 @@ Records contain GitHub usernames, Slack and Linear user IDs, and what people wro
 
 ### Set it up
 
-1. In `bot/lib/config.ts`, replace `acme/checkout` in `watchedRepos` with the repositories where your pull requests are opened. They must all have the same GitHub owner.
-2. Connect GitHub in Cursor for those repositories, with permission to read them and comment on pull requests.
-3. Create the Slack app, then check it:
+1. Connect GitHub in Cursor for the repositories where your pull requests are opened. The agent needs permission to read them and comment on pull requests.
+2. Create the Slack app, then check it:
 
    ```bash
    npx agent-sdk slack create --dir .   # add --env prod for the deployed agent
    npx agent-sdk slack doctor
    ```
 
-4. When you deploy, name every watched repository. Each deploy replaces the list.
+3. Deploy, and name every repository to watch. They must all have the same GitHub owner. Each deploy replaces the list, so name them all each time.
 
    ```bash
-   npx agent-sdk deploy --dir . --cursor-events-repo acme/checkout
+   npx agent-sdk deploy --dir . \
+     --cursor-events-repo acme/checkout \
+     --cursor-events-repo acme/payments
    ```
+
+   On your own server, name them when you start it: `npx agent-sdk serve --dir . --cursor-events --repo acme/checkout`.
 
 Without Slack, the agent still collects feedback from GitHub and Linear but asks nobody. The Linear connection you already have is enough.
 

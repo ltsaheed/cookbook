@@ -1,5 +1,4 @@
 import { githubChannel, type GitHubEventContext } from "@grok/agent-sdk/channels/github";
-import { watchedRepos, watchesRepo } from "../lib/config.js";
 import {
   FEEDBACK_WEBHOOK_EVENTS,
   parseGitHubFeedback,
@@ -11,9 +10,10 @@ import { humanTicketComments } from "../lib/track-build.js";
 import tracker from "../lib/tracker.js";
 
 // Feedback only. Every hook returns a task that never calls `send`, so no GitHub event ever starts
-// a model turn. `pr-write` is for the comment that asks a pull request author for a Slack contact.
+// a model turn. `true` takes the repositories from the deploy or serve command, so the agent also
+// starts without any. It grants `pr-write`, for the comment that asks an author for a Slack contact.
 export default githubChannel({
-  cursorAccount: { repos: [...watchedRepos], permissions: "pr-write" },
+  cursorAccount: true,
   continuation: "github.none/v2",
   webhookEvents: [...FEEDBACK_WEBHOOK_EVENTS],
   deliverReplies: false,
@@ -27,7 +27,7 @@ export default githubChannel({
 function collectFeedback(ctx: GitHubEventContext): { task: () => Promise<void> } | null {
   const linked = ctx.eventName === "pull_request" ? parsePullTickets(ctx.payload) : undefined;
   const item = parseGitHubFeedback(ctx.eventName, ctx.payload);
-  if ((linked === undefined && item === undefined) || !watchesRepo(ctx.repository.fullName)) {
+  if (linked === undefined && item === undefined) {
     return null;
   }
 

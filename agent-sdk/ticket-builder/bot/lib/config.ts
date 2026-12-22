@@ -20,12 +20,6 @@ export const buildSettings: {
   techSpecGate: techSpecGate,
 };
 
-/**
- * `owner/name` of the GitHub repositories where pull requests for your tickets are opened. They must
- * share one owner. Used for feedback only.
- */
-export const watchedRepos: readonly string[] = ["acme/checkout"];
-
 /** Who to ask for feedback, how often, and who may export it. */
 export const feedbackSettings: IFeedbackSettings = {
   enabled: true,
@@ -36,8 +30,3 @@ export const feedbackSettings: IFeedbackSettings = {
   ignoredLogins: [],
   exportUserIds: [],
 };
-
-export function watchesRepo(fullName: string): boolean {
-  const wanted = fullName.toLowerCase();
-  return watchedRepos.some((repo) => repo.toLowerCase() === wanted);
-}
