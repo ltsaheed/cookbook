@@ -6,9 +6,10 @@ import {
   launchCloudAgent,
 } from "@grok/agent-sdk/extensions/cursor-cloud-agents";
 import { agentConfig } from "./config.js";
-import { type EvalFixture, openEvalFixture } from "./fake-runtime.js";
+import { type EvalFixture, openEvalFixture } from "./eval-fixture.js";
 import { openFeedback } from "./feedback-setup.js";
-import { octokitGitHubApi, type RepoRef } from "./github.js";
+import type { RepoRef } from "./github.js";
+import { octokitGitHubApi } from "./octokit-api.js";
 import {
   type CloudAgentClient,
   type Deps,
@@ -110,6 +111,7 @@ const evalScopes = new Map<string, Promise<Scope | Refusal>>();
 async function loadEvalScope(ctx: ToolContext): Promise<Scope | Refusal> {
   const key = ctx.session.id;
   let pending = evalScopes.get(key);
+
   if (pending === undefined) {
     pending = (async () => {
       try {
@@ -130,6 +132,7 @@ async function loadEvalScope(ctx: ToolContext): Promise<Scope | Refusal> {
     })();
     evalScopes.set(key, pending);
   }
+
   return pending;
 }
 
@@ -140,6 +143,7 @@ export async function resolveScope(ctx: ToolContext): Promise<Scope | Refusal> {
   if (ctx.session.auth?.authenticator !== WEBHOOK_AUTHENTICATOR) {
     return refusal("CI remediation tools only run in sessions opened by a GitHub workflow webhook.");
   }
+
   const attrs = ctx.session.auth.attributes;
   const parsed = typeof attrs?.[CASE_ATTRIBUTE] === "string"
     ? parseCaseRef(attrs[CASE_ATTRIBUTE])
@@ -148,6 +152,7 @@ export async function resolveScope(ctx: ToolContext): Promise<Scope | Refusal> {
   if (parsed === undefined || attempt === "") {
     return refusal("This session is missing its CI remediation case binding.");
   }
+
   const kv = ctx.host.kv;
   if (kv === undefined) {
     return refusal("Host KV storage is unavailable.");
@@ -156,6 +161,7 @@ export async function resolveScope(ctx: ToolContext): Promise<Scope | Refusal> {
   if (github === undefined) {
     return refusal("Host GitHub client is unavailable.");
   }
+
   const octokit = await github.getOctokit();
   const deps: Deps = {
     api: octokitGitHubApi(octokit, parsed.repo),
@@ -167,6 +173,7 @@ export async function resolveScope(ctx: ToolContext): Promise<Scope | Refusal> {
     log: (event, fields) => console.info(`[ci-remediation] ${event}`, fields ?? {}),
     simulated: false,
   };
+
   return { deps, repo: parsed.repo, prNumber: parsed.prNumber, attempt };
 }
 
@@ -179,6 +186,7 @@ export async function runTool(
   if (isRefusal(scope)) {
     return scope;
   }
+
   const result =
     options.mutate === true
       ? await withCase(scope, (record) => task(scope.deps, record))
@@ -186,5 +194,6 @@ export async function runTool(
           const record = await loadCase(scope);
           return isRefusal(record) ? record : task(scope.deps, record);
         })();
+
   return result as ToolExecuteResult;
 }

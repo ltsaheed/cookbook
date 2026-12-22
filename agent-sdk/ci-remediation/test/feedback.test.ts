@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { finalizeFix, launchFix } from "../bot/lib/cloud-fix.js";
 import { agentConfig } from "../bot/lib/config.js";
+import { openEvalFixture } from "../bot/lib/eval-fixture.js";
 import { FakeFeedback } from "../bot/lib/fake-feedback.js";
-import { openEvalFixture } from "../bot/lib/fake-runtime.js";
 import { type IAskInput, askSample, decideAsk } from "../bot/lib/feedback/ask-policy.js";
 import type { IFeedbackSettings, IGitHubSource } from "../bot/lib/feedback/collect.js";
 import { readFeedback } from "../bot/lib/feedback/export.js";
@@ -18,7 +17,9 @@ import {
 } from "../bot/lib/feedback/record.js";
 import { scoreFromAction } from "../bot/lib/feedback/slack.js";
 import { readAgentVersion } from "../bot/lib/feedback/version.js";
+import { finalizeFix } from "../bot/lib/finalize-fix.js";
 import { commitEmails } from "../bot/lib/github.js";
+import { launchFix } from "../bot/lib/launch-fix.js";
 import { SCENARIOS } from "../evals/fixtures.js";
 
 const PROJECT_DIR = join(import.meta.dirname, "..");

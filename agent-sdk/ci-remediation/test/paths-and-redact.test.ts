@@ -85,6 +85,7 @@ test("sanitizeMarkdown preserves readable formatting while neutralizing unsafe c
   ].join("\n");
 
   const out = sanitizeMarkdown(input, 4_000);
+
   assert.ok(out.includes("**Root cause:** `pageCount`"));
   assert.ok(out.includes("[Vitest docs](https://vitest.dev/guide/)"));
   assert.ok(out.includes("`@not-a-ping`"));
@@ -92,6 +93,7 @@ test("sanitizeMarkdown preserves readable formatting while neutralizing unsafe c
   assert.ok(out.includes("`@acme/payments`"));
   assert.ok(!/(?<!`)@alice/.test(out));
   assert.ok(!/(?<!`)@acme\/payments/.test(out));
+
   assert.ok(!out.includes("evil.example/pixel.png"));
   assert.ok(!out.includes("javascript:"));
   assert.ok(!out.includes("<script>"));

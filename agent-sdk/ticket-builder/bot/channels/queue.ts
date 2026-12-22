@@ -12,6 +12,7 @@ export default defineChannel({
         if (!parsed.ok) {
           return new Response(null, { status: 400 });
         }
+
         const issue = parsed.issue;
         route.waitUntil(
           route.send(formatBuildPrompt(issue), {
@@ -20,6 +21,7 @@ export default defineChannel({
             title: issue.title === "" ? undefined : issue.title,
           }),
         );
+
         return new Response(null, { status: 202 });
       },
     }),

@@ -39,16 +39,19 @@ export function parseFixBranch(prefix: string, branch: string): FixBranch | unde
   if (!branch.startsWith(prefix)) {
     return undefined;
   }
+
   const match = /^pr-(\d{1,9})-([0-9a-f]{8})-a(\d{1,3})-(two-way|one-way)$/.exec(
     branch.slice(prefix.length),
   );
   if (match === null) {
     return undefined;
   }
+
   const [, prNumber, sha8, attempt, door] = match;
   if (prNumber === undefined || sha8 === undefined || attempt === undefined) {
     return undefined;
   }
+
   return {
     prNumber: Number(prNumber),
     sha8,

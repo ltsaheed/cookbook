@@ -63,6 +63,7 @@ test("triageRun distinguishes ignored runs, fix branches, and candidates", () =>
 test("selectPull requires a single matching same-repo open PR at the exact SHA", () => {
   const run = makeRun();
   const pr = makePull();
+
   assert.equal(selectPull("acme/app", run, [pr]).ok, true);
   assert.deepEqual(selectPull("acme/app", run, []), { ok: false, reason: "no-open-pull-request" });
   assert.deepEqual(selectPull("acme/app", run, [pr, makePull({ number: 43 })]), {

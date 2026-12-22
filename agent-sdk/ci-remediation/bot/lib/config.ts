@@ -119,6 +119,7 @@ export function effectiveConfigFor(config: AgentConfig, repoFullName: string): E
   const wanted = repoFullName.toLowerCase();
   const entry = Object.entries(config.perRepo ?? {}).find(([key]) => key.toLowerCase() === wanted);
   const override = entry?.[1];
+
   return {
     enabled: override?.enabled ?? true,
     mode: override?.mode ?? config.mode,

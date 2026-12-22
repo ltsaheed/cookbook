@@ -49,6 +49,7 @@ export async function queryReadOnly(
   params: readonly string[],
 ): Promise<Record<string, unknown>[]> {
   assertSelectOnly(sql);
+
   const client = new pg.Client({
     connectionString: databaseUrl,
     statement_timeout: 30_000,
@@ -56,6 +57,7 @@ export async function queryReadOnly(
     types: rowTypes,
   });
   await client.connect();
+
   try {
     await client.query("begin read only");
     const result = await client.query(sql, [...params]);

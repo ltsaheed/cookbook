@@ -37,6 +37,7 @@ export function nextLabels(
   const done = `${prefix}-done`;
   const remove = new Set<string>();
   const add: string[] = [];
+
   switch (change.action) {
     case "claim":
       remove.add(trigger);
@@ -67,12 +68,14 @@ export function nextLabels(
       return exhaustive;
     }
   }
+
   const next = current.filter((label) => !remove.has(label));
   for (const label of add) {
     if (!next.includes(label)) {
       next.push(label);
     }
   }
+
   return next;
 }
 
@@ -90,12 +93,14 @@ export async function actuate(input: ActuateInput): Promise<ActuateResult> {
   if (input.tracker.kind === "none") {
     return { status: "not_connected" };
   }
+
   const comment = input.comment?.trim() ?? "";
   const marker = commentMarker(input.change, issueKey);
   const postedComment = marker === undefined || comment === "" ? comment : `${comment}\n\n\`${marker}\``;
   if (input.change.action === "record" && comment === "") {
     return { status: "failed", message: "record needs a comment" };
   }
+
   const names = input.mcp.names();
   if (!names.includes(input.tracker.writeConnection)) {
     return { status: "not_connected" };
@@ -167,6 +172,7 @@ async function moveLabels(
   if (addLabels.length === 0 && removeLabels.length === 0) {
     return { ok: true, labels: next };
   }
+
   const edited = await callTool({
     mcp: input.mcp,
     connectionName: tracker.writeConnection,
@@ -180,10 +186,12 @@ async function moveLabels(
   if (!edited.ok) {
     return edited;
   }
+
   const after = await readLabels(input.mcp, tracker.readConnection, issueKey);
   if (!after.ok) {
     return after;
   }
+
   const missing = addLabels.filter((label) => !after.labels.includes(label));
   if (missing.length > 0) {
     return {
@@ -195,6 +203,7 @@ async function moveLabels(
   if (left.length > 0) {
     return { ok: false, message: `Linear did not remove ${left.join(", ")}` };
   }
+
   return after;
 }
 
@@ -231,6 +240,7 @@ async function readLabels(
   if (!read.ok) {
     return read;
   }
+
   const payload = resultPayload(read.result);
   const issue = asRecord(payload) && asRecord(payload.issue) ? payload.issue : payload;
   const labels = asRecord(issue) ? labelNames(issue.labels) : undefined;
@@ -246,6 +256,7 @@ async function readComments(
 ): Promise<{ ok: true; comments: string[] } | { ok: false; message: string }> {
   const comments: string[] = [];
   let cursor: string | undefined;
+
   for (let page = 0; page < MAX_COMMENT_PAGES; page += 1) {
     const read = await callTool({
       mcp,
@@ -256,6 +267,7 @@ async function readComments(
     if (!read.ok) {
       return read;
     }
+
     const payload = resultPayload(read.result);
     const record = asRecord(payload) ? payload : {};
     const entries = Array.isArray(payload) ? payload : (record.comments ?? record.nodes);
@@ -267,6 +279,7 @@ async function readComments(
         comments.push(entry.body.trim());
       }
     }
+
     const pageInfo = asRecord(record.pageInfo) ? record.pageInfo : record;
     const next = pageInfo.endCursor ?? pageInfo.nextCursor ?? pageInfo.cursor;
     if (pageInfo.hasNextPage === false || (pageInfo.hasNextPage !== true && next == null)) {
@@ -277,6 +290,7 @@ async function readComments(
     }
     cursor = next;
   }
+
   return { ok: false, message: "could not read all of the issue comments" };
 }
 

@@ -31,6 +31,7 @@ export async function runQueryScript(
     childEnv.HOME = process.env.HOME;
   }
   childEnv.TZ = env.TZ ?? "UTC";
+
   let stdout = "";
   let stderr = "";
   try {
@@ -49,9 +50,11 @@ export async function runQueryScript(
   if (stderr.trim()) {
     throw new Error(stderr.trim());
   }
+
   const parsed: unknown = JSON.parse(stdout);
   if (parsed === null || typeof parsed !== "object" || !Array.isArray((parsed as ScriptPayload).rows)) {
     throw new Error(`${script} did not print a row payload.`);
   }
+
   return parsed as ScriptPayload;
 }

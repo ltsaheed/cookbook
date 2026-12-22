@@ -30,6 +30,7 @@ export function normalizeRepoPath(input: string): PathResult {
   if (input.startsWith("/") || input.endsWith("/")) {
     return { ok: false, reason: "path must be repository-relative and name a file" };
   }
+
   const segments = input.split("/");
   for (const segment of segments) {
     if (segment === "" || segment === "." || segment === "..") {
@@ -41,11 +42,13 @@ export function normalizeRepoPath(input: string): PathResult {
     if (segment !== segment.trim() || segment.endsWith(".")) {
       return { ok: false, reason: "path segment has leading or trailing space, or a trailing dot" };
     }
+
     const lower = segment.toLowerCase();
     if (lower === ".git" || lower === "git~1") {
       return { ok: false, reason: "path enters a .git directory" };
     }
   }
+
   return { ok: true, path: segments.join("/") };
 }
 

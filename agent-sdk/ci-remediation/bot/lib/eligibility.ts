@@ -37,6 +37,7 @@ export function triageRun(config: AgentConfig, repoFullName: string, run: Workfl
   if (run.headBranch === null || run.headBranch === "") {
     return { kind: "ignore", reason: "no-head-branch" };
   }
+
   if (run.headBranch.startsWith(config.fixBranchPrefix)) {
     return run.event === "pull_request" || run.event === "push"
       ? { kind: "fix-branch", branch: run.headBranch }
@@ -48,6 +49,7 @@ export function triageRun(config: AgentConfig, repoFullName: string, run: Workfl
   if (matchesBranch(run.headBranch, config.protectedBranches)) {
     return { kind: "ignore", reason: "protected-head-branch" };
   }
+
   return { kind: "candidate", branch: run.headBranch };
 }
 
@@ -70,10 +72,12 @@ export function selectPull(
   if (matching.length > 1) {
     return { ok: false, reason: "ambiguous-pull-request" };
   }
+
   const pull = matching[0] as PullRequest;
   if (pull.headSha !== run.headSha) {
     return { ok: false, reason: "head-moved" };
   }
+
   return { ok: true, pull };
 }
 
@@ -91,6 +95,7 @@ export function judgePull(input: {
   viewerLogin: string | null;
 }): PullVerdict {
   const { config, run, pull } = input;
+
   if (
     pull.headRepoFullName === null ||
     run.headRepoFullName === null ||
@@ -110,6 +115,7 @@ export function judgePull(input: {
   if (pull.headRef.startsWith(config.fixBranchPrefix)) {
     return { eligible: false, reason: "fix-branch" };
   }
+
   const self = input.viewerLogin?.toLowerCase();
   const actors = [run.actor, run.triggeringActor];
   if (self !== undefined && actors.some((actor) => actor?.login.toLowerCase() === self)) {
@@ -121,6 +127,7 @@ export function judgePull(input: {
   if (actors.some(isBot)) {
     return { eligible: false, reason: "bot-actor" };
   }
+
   const allowlist = config.allowedAuthors;
   if (allowlist !== undefined && allowlist.length > 0) {
     const author = pull.author?.login.toLowerCase();
@@ -128,6 +135,7 @@ export function judgePull(input: {
       return { eligible: false, reason: "author-not-allowlisted" };
     }
   }
+
   return { eligible: true };
 }
 
@@ -153,6 +161,7 @@ export function settle(
       run.headBranch === headBranch &&
       run.headRepoFullName?.toLowerCase() === targetRepo,
   );
+
   const latestByWorkflow = new Map<number, WorkflowRun>();
   for (const run of relevant) {
     const existing = latestByWorkflow.get(run.workflowId);
@@ -160,10 +169,12 @@ export function settle(
       latestByWorkflow.set(run.workflowId, run);
     }
   }
+
   const latest = [...latestByWorkflow.values()];
   if (latest.some((run) => run.status !== "completed")) {
     return { state: "pending" };
   }
+
   const failed = latest.filter((run) => isFailedConclusion(run.conclusion));
   return failed.length === 0 ? { state: "no-failures" } : { state: "failed", failed };
 }

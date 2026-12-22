@@ -76,6 +76,7 @@ test("workflow_run webhook fixtures are payloads for a watched repository", asyn
     "workflow_run.completed.fix-branch.json",
     "workflow_run.completed.fork.json",
   ]);
+
   for (const file of files) {
     const payload = JSON.parse(await readFile(join(dir, file), "utf8")) as {
       action: string;

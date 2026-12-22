@@ -1,5 +1,5 @@
 import { defineEval } from "@grok/agent-sdk/evals";
-import { evalCase } from "../bot/lib/fake-runtime.js";
+import { evalCase } from "../bot/lib/eval-fixture.js";
 import { type ScenarioId, SCENARIOS } from "./fixtures.js";
 
 const GET_FAILURE = "get_failure";

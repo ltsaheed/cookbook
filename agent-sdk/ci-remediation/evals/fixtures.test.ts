@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { finalizeFix, launchFix } from "../bot/lib/cloud-fix.js";
-import { openEvalFixture } from "../bot/lib/fake-runtime.js";
+import { openEvalFixture } from "../bot/lib/eval-fixture.js";
+import { finalizeFix } from "../bot/lib/finalize-fix.js";
+import { launchFix } from "../bot/lib/launch-fix.js";
 import { reportNoFix } from "../bot/lib/remediation.js";
 import { SCENARIOS } from "./fixtures.js";
 

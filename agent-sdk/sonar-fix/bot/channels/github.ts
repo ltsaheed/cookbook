@@ -28,7 +28,9 @@ export default githubChannel({
     ) {
       return null;
     }
+
     const repoUrl = `https://github.com/${decision.repo}`;
+
     return {
       task: async ({ send }) => {
         if (!(await approvesWrite(ctx.github, decision))) {
@@ -37,7 +39,9 @@ export default githubChannel({
         if (await namesTag(ctx.github, decision)) {
           return;
         }
+
         recordRunTelemetry(telemetry, decision);
+
         try {
           const session = await send(fixPrompt(decision), {
             auth: defaultGitHubAuth(ctx),

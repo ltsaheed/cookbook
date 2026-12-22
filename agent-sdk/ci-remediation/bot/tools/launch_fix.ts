@@ -1,6 +1,6 @@
 import { defineTool } from "@grok/agent-sdk/tools";
 import { z } from "zod";
-import { launchFix } from "../lib/cloud-fix.js";
+import { launchFix } from "../lib/launch-fix.js";
 import { runTool } from "../lib/scope.js";
 
 export default defineTool({

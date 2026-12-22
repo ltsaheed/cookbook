@@ -42,9 +42,11 @@ export function recordCoverageDecision(
     "coverage.repo": input.repo,
     "coverage.verdict": input.verdict,
   });
+
   if (ctx.session.purpose === "eval") {
     return { recorded: false, reason: "eval", verdict: input.verdict, repo: input.repo };
   }
+
   return { recorded: true, opened: false, verdict: input.verdict, repo: input.repo };
 }
 

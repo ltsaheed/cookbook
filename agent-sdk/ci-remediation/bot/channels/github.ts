@@ -2,7 +2,8 @@ import { githubChannel, type GitHubEventContext } from "@grok/agent-sdk/channels
 import { agentConfig, watchesRepo } from "../lib/config.js";
 import { FEEDBACK_WEBHOOK_EVENTS, parseGitHubFeedback } from "../lib/feedback/github-events.js";
 import { openFeedback } from "../lib/feedback-setup.js";
-import { commitEmails, octokitGitHubApi } from "../lib/github.js";
+import { commitEmails } from "../lib/github.js";
+import { octokitGitHubApi } from "../lib/octokit-api.js";
 import { abandonTurn, handleRunEvent } from "../lib/remediation.js";
 import { scopeAttributes, WEBHOOK_AUTHENTICATOR, webhookDeps } from "../lib/scope.js";
 
@@ -32,6 +33,7 @@ export default githubChannel({
     if (!watchesRepo(agentConfig, ctx.repository.fullName)) {
       return null;
     }
+
     return {
       task: async ({ send }) => {
         const kv = ctx.host.kv;
@@ -39,6 +41,7 @@ export default githubChannel({
           console.error("[ci-remediation] host KV is unavailable; ignoring workflow_run");
           return;
         }
+
         const octokit = await ctx.github.getOctokit();
         const deps = webhookDeps({
           octokit,
@@ -51,6 +54,7 @@ export default githubChannel({
         if (outcome.kind !== "turn") {
           return;
         }
+
         try {
           await send(outcome.message, {
             title: outcome.title,

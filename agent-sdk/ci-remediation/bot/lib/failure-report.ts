@@ -1,7 +1,7 @@
 import { effectiveConfigFor } from "./config.js";
-import { isSecretPath } from "./door-policy.js";
+import { isSecretPath } from "./door-paths.js";
 import { isFailedConclusion } from "./eligibility.js";
-import { type GitHubApi, repoFullName, RepoTree } from "./github.js";
+import { type GitHubApi, repoFullName } from "./github.js";
 import { normalizeRepoPath } from "./paths.js";
 import {
   cleanLog,
@@ -12,6 +12,7 @@ import {
   stripUnsafeChars,
   UNTRUSTED_NOTICE,
 } from "./redact.js";
+import { RepoTree } from "./repo-tree.js";
 import { type Deps, type Refusal, refusal } from "./runtime.js";
 import type { CaseRecord } from "./state.js";
 
@@ -54,6 +55,7 @@ async function fetchFailedRuns(
     if (!isFailedConclusion(run.conclusion)) {
       continue;
     }
+
     const jobs = (await api.listRunJobs(runId))
       .filter((job) => job.conclusion !== null && FAILED_JOB.has(job.conclusion))
       .map((job) => ({
@@ -63,6 +65,7 @@ async function fetchFailedRuns(
           .filter((step) => step.conclusion !== null && FAILED_JOB.has(step.conclusion))
           .map((step) => step.name),
       }));
+
     runs.push({ id: run.id, workflowId: run.workflowId, name: run.name, jobs });
   }
   return runs;
@@ -95,6 +98,7 @@ async function reportRuns(
     MIN_PAGE_CHARS,
     Math.floor(logBudget / Math.max(1, Math.min(jobCount, MAX_INLINE_LOG_JOBS))),
   );
+
   let inlined = 0;
   const reports: RunReport[] = [];
   for (const run of runs) {
@@ -123,6 +127,7 @@ async function reportRuns(
     }
     reports.push({ workflow: plainInline(run.name, 60), runId: run.id, jobs });
   }
+
   return reports;
 }
 
@@ -221,11 +226,13 @@ export async function readJobLogPage(
     ...record.failedRuns.map((run) => run.id),
     ...(record.previousFix?.failedRunIds ?? []),
   ];
+
   const runs = await fetchFailedRuns(deps.api, runIds);
   const known = runs.some((run) => run.jobs.some((job) => job.id === input.jobId));
   if (!known) {
     return refusal("That job is not one of the failed jobs of this CI failure.");
   }
+
   const perPage = Math.max(
     MIN_PAGE_CHARS,
     Math.floor(effective.limits.maxLogChars / MAX_INLINE_LOG_JOBS),
@@ -234,6 +241,7 @@ export async function readJobLogPage(
   if (!log.available) {
     return refusal("The CI system no longer has this log.");
   }
+
   return {
     notice: UNTRUSTED_NOTICE,
     jobId: input.jobId,
@@ -270,6 +278,7 @@ export async function readRepoFile(
   if (typeof sha !== "string") {
     return sha;
   }
+
   const normalized = normalizeRepoPath(input.path);
   if (!normalized.ok) {
     return refusal(`Invalid path: ${normalized.reason}.`);
@@ -277,6 +286,7 @@ export async function readRepoFile(
   if (isSecretPath(normalized.path)) {
     return refusal("That path looks like a credential file and is never read.");
   }
+
   const read = await new RepoTree(deps.api, sha).readText(normalized.path, MAX_FILE_BYTES);
   if (!read.ok) {
     return refusal(`Cannot read ${normalized.path}: ${read.detail}.`);
@@ -287,6 +297,7 @@ export async function readRepoFile(
   const totalLines = lines.length;
   const startLine = Math.min(Math.max(1, input.startLine ?? 1), totalLines);
   let endLine = Math.min(Math.max(startLine, input.endLine ?? totalLines), totalLines);
+
   const maxChars = effective.limits.maxFileChars;
   let text = lines.slice(startLine - 1, endLine).join("\n");
   let truncated = false;
@@ -299,6 +310,7 @@ export async function readRepoFile(
     text = text.slice(0, maxChars);
     truncated = true;
   }
+
   const cleaned = cleanUntrusted(text);
   return {
     notice: UNTRUSTED_NOTICE,

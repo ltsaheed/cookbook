@@ -49,6 +49,7 @@ function retryOrEscalate(input: GateInput): Decision {
 export function decideGate(input: GateInput): Decision {
   const { twoWay, oneWay } = input;
   const stack = [twoWay, oneWay].filter((pr): pr is GatePr => pr !== undefined);
+
   if (stack.length === 0) {
     return { kind: "await-human", reason: "no fix pull request is recorded for this attempt" };
   }

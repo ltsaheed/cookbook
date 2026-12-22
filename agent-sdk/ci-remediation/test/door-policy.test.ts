@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_LIMITS } from "../bot/lib/config.js";
+import { isSecretPath } from "../bot/lib/door-paths.js";
 import {
   classifyChange,
   denyReason,
-  diffLines,
-  isSecretPath,
   type PathPolicy,
   type ProposedFile,
 } from "../bot/lib/door-policy.js";
+import { diffLines } from "../bot/lib/line-diff.js";
 import { fixBranchName, parseFixBranch, planStack } from "../bot/lib/split-stack.js";
 
 const BASE_POLICY: PathPolicy = {

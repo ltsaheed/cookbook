@@ -56,6 +56,7 @@ export function redactSecrets(text: string, options?: { aggressive?: boolean }):
   let redactions = 0;
   let out = text;
   const patterns = options?.aggressive === true ? [...HIGH_CONFIDENCE, ...AGGRESSIVE] : HIGH_CONFIDENCE;
+
   for (const { name, pattern, replace } of patterns) {
     out = out.replace(pattern, (...args: unknown[]) => {
       redactions += 1;
@@ -66,6 +67,7 @@ export function redactSecrets(text: string, options?: { aggressive?: boolean }):
       return replace.replace("$1", first);
     });
   }
+
   return { text: out, redactions };
 }
 
@@ -73,6 +75,7 @@ export function findSecrets(text: string): string[] {
   // Scan after stripping invisible/control characters so split tokens are still caught.
   const normalized = stripUnsafeChars(text);
   const found: string[] = [];
+
   for (const { name, pattern } of HIGH_CONFIDENCE) {
     pattern.lastIndex = 0;
     if (pattern.test(normalized)) {
@@ -83,6 +86,7 @@ export function findSecrets(text: string): string[] {
   if (REDACTION_MARKER.test(normalized)) {
     found.push("redaction-placeholder");
   }
+
   return found;
 }
 

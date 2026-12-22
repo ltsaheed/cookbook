@@ -41,6 +41,7 @@ import { parseEvent } from "../lib/parse-event.js";
 
 - Use `function` declarations at module level. Use arrows for callbacks and inline handlers.
 - Return early on the failure case, so the main path stays unindented.
+- Separate logical phases inside a function (such as guard clauses, setup, core logic, and side effects or return) with a blank line so larger blocks do not become a single dense wall of code.
 - Pass one options object when a function needs more than three parameters.
 - Use `async`/`await`, not `.then()` chains.
 - `const` by default, `let` only when reassigned, never `var`.
