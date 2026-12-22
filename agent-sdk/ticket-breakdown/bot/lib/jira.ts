@@ -168,7 +168,7 @@ function toComment(comment: z.infer<typeof commentSchema>): IJiraComment[] {
   return [{ id: comment.id, authorId: author.id, text: bodyText(comment.body), createdAt }];
 }
 
-/** A comment body is plain text, or Atlassian's document format: nested nodes with `text` leaves. */
+/** A comment body is plain text or Atlassian's document format: nested nodes with `text` leaves. */
 function bodyText(body: unknown): string {
   if (typeof body === "string") {
     return body;
