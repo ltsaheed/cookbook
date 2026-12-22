@@ -16,6 +16,14 @@ A guided project hook setup for audit logging, sensitive prompt guards, and foll
 
 Run Cursor Cloud Agent workers on customer-managed AWS infrastructure with examples for EC2 + Docker and ECS/Fargate.
 
+## Agent SDK
+
+Templates for agents built with `@grok/agent-sdk`.
+
+### [FinOps analysis bot](agent-sdk/finops-analysis-bot)
+
+A scheduled reporter that reads one UTC day of Cursor agent turn and session runs, renders a deterministic PDF, and posts that PDF to Slack with a fixed highlights message. The sample day runs with no Supabase or Slack credentials.
+
 ## Software Factory
 
 Tools and templates for preparing repos and teams to ship work with coding agents.
