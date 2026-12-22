@@ -141,3 +141,17 @@ export function memoryKv(): KvLike {
 export function stackPrs(stack: FixStack | undefined): FixPr[] {
   return [stack?.twoWay, stack?.oneWay].filter((pr): pr is FixPr => pr !== undefined);
 }
+
+export function describeFixPr(fix: FixPr): object {
+  return {
+    number: fix.number,
+    door: fix.door,
+    branch: fix.branch,
+    base: fix.baseBranch,
+    files: fix.files.map((file: ClassifiedFile) => ({
+      path: file.path,
+      door: file.door,
+      reasons: file.reasons,
+    })),
+  };
+}

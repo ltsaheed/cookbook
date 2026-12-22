@@ -37,6 +37,7 @@ export function triageRun(config: AgentConfig, repoFullName: string, run: Workfl
   if (run.headBranch === null || run.headBranch === "") {
     return { kind: "ignore", reason: "no-head-branch" };
   }
+
   if (run.headBranch.startsWith(config.fixBranchPrefix)) {
     return run.event === "pull_request" || run.event === "push"
       ? { kind: "fix-branch", branch: run.headBranch }
@@ -48,6 +49,7 @@ export function triageRun(config: AgentConfig, repoFullName: string, run: Workfl
   if (matchesBranch(run.headBranch, config.protectedBranches)) {
     return { kind: "ignore", reason: "protected-head-branch" };
   }
+
   return { kind: "candidate", branch: run.headBranch };
 }
 
@@ -70,10 +72,12 @@ export function selectPull(
   if (matching.length > 1) {
     return { ok: false, reason: "ambiguous-pull-request" };
   }
+
   const pull = matching[0] as PullRequest;
   if (pull.headSha !== run.headSha) {
     return { ok: false, reason: "head-moved" };
   }
+
   return { ok: true, pull };
 }
 
@@ -91,6 +95,7 @@ export function judgePull(input: {
   viewerLogin: string | null;
 }): PullVerdict {
   const { config, run, pull } = input;
+
   if (
     pull.headRepoFullName === null ||
     run.headRepoFullName === null ||

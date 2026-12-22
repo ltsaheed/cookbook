@@ -84,6 +84,7 @@ export function labelNames(value: unknown): string[] | undefined {
   if (!Array.isArray(entries)) {
     return undefined;
   }
+
   const names: string[] = [];
   for (const entry of entries) {
     const name: unknown = isRecord(entry) ? entry.name : entry;
@@ -92,6 +93,7 @@ export function labelNames(value: unknown): string[] | undefined {
     }
     names.push(name);
   }
+
   return names;
 }
 
@@ -102,6 +104,7 @@ function labelWasAdded(body: Record<string, unknown>, label: string): boolean {
   if (trigger === undefined) {
     return false;
   }
+
   if (body.action === "create") {
     return true;
   }
@@ -109,6 +112,7 @@ function labelWasAdded(body: Record<string, unknown>, label: string): boolean {
   if (body.action !== "update" || !Array.isArray(previous) || previous.includes(trigger.id)) {
     return false;
   }
+
   // abort_build restore adds the trigger label and removes in-progress in one
   // edit. Starting a run from that edit would loop on the same blocker.
   const current = new Set(labels.map((entry) => entry.id));

@@ -56,11 +56,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): FinopsConfig {
   if (timezone !== "UTC" && timezone !== "GMT" && timezone !== "Etc/UTC") {
     throw new Error(`${required("TIMEZONE")} must be UTC. Agent SDK cron runs in UTC.`);
   }
+
   const databaseUrl = env[required("SUPABASE_DB_URL")] || undefined;
   const source = readSource(env[required("DATA_SOURCE")], databaseUrl);
   const slackBotToken = env[required("SLACK_BOT_TOKEN")] || undefined;
   const slackChannel = env[required("SLACK_CHANNEL")] || undefined;
   const delivery = readDelivery(env[required("DELIVERY")], slackBotToken, slackChannel);
+
   if (source === "supabase" && !databaseUrl) {
     throw new Error(`${required("SUPABASE_DB_URL")} is required when DATA_SOURCE is supabase.`);
   }
@@ -74,6 +76,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): FinopsConfig {
       throw new Error(`${required("SLACK_CHANNEL")} must be a Slack channel ID such as C0123ABCDEF.`);
     }
   }
+
   return {
     businessId: env[required("BUSINESS_ID")] || DEFAULT_BUSINESS_ID,
     source,

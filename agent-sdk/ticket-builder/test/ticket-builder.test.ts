@@ -136,6 +136,7 @@ function fakeLinear(options: {
   const reply = (value: unknown): HostMcpCallResult => ({
     content: [{ type: "text", text: JSON.stringify(value) }],
   });
+
   const mcp: HostMcpRegistry = {
     names: () => ["tracker", "writes"],
     listTools: async () => [],
@@ -170,6 +171,7 @@ function fakeLinear(options: {
       }
     },
   };
+
   return { calls, mcp };
 }
 
@@ -194,6 +196,7 @@ describe("actuate", () => {
   it("claims with incremental label edits", async () => {
     const { calls, mcp } = fakeLinear({ labels: ["backend", "cursor-build"] });
     const result = await run(mcp, { change: { action: "claim" } });
+
     assert.deepEqual(result, {
       status: "acted",
       labels: ["backend", "cursor-build-in-progress"],
@@ -239,6 +242,7 @@ describe("actuate", () => {
     const logAttrs: Attributes[] = [];
     const url = "https://github.com/example/repo/pull/1";
     const { calls, mcp } = fakeLinear({ labels: ["cursor-build-in-progress"] });
+
     const result = await run(mcp, {
       change: { action: "record" },
       comment: `PR: ${url}`,
@@ -259,6 +263,7 @@ describe("actuate", () => {
     assert.deepEqual(traceAttrs, [{ "ticket.key": "ACME-42", "ticket.action": "record" }]);
     assert.deepEqual(metricAttrs, [{ "ticket.action": "record" }]);
     assert.deepEqual(logAttrs, [{ "ticket.key": "ACME-42", "ticket.action": "record" }]);
+
     assert.deepEqual(calls.map((call) => call.tool), [
       "tracker:get_issue",
       "tracker:list_comments",
@@ -291,10 +296,12 @@ describe("actuate", () => {
       labels: ["cursor-build-in-progress"],
       commentPages: [["Unrelated"], ["Blocked\n\n`ticket-builder:restore:ACME-42`"]],
     });
+
     const result = await run(mcp, {
       change: { action: "abort", abort: "restore" },
       comment: "Blocked",
     });
+
     assert.ok(result.status === "acted");
     assert.equal(result.commented, false);
     assert.deepEqual(result.labels, ["cursor-build"]);

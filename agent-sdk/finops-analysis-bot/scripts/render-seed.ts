@@ -14,6 +14,7 @@ export function renderSeed(): string {
   const sessions = sample.sessions.map(parseSession).sort((left, right) => compare(left.session_id, right.session_id));
   const turnTable = ident(assumedSchema.turns.table);
   const sessionTable = ident(assumedSchema.sessions.table);
+
   const lines = [
     "-- Generated from schema/assumed-schema.ts and sample-data/day.json.",
     "-- Load this into a scratch database only. The agent never runs it.",
@@ -42,6 +43,7 @@ export function renderSeed(): string {
     "commit;",
     "",
   ];
+
   return lines.join("\n");
 }
 
@@ -55,6 +57,7 @@ function createTable(table: string, columns: Record<string, { name: string; ddl:
 function insertTurns(rows: readonly TurnRow[]): string {
   const columns = assumedSchema.turns.columns;
   const names = Object.values(columns).map((column) => ident(column.name));
+
   const values = rows.map((row) => {
     const cells: Record<keyof typeof columns, string> = {
       turnId: sqlString(row.turn_id),
@@ -76,12 +79,14 @@ function insertTurns(rows: readonly TurnRow[]): string {
     };
     return `  (${Object.values(cells).join(", ")})`;
   });
+
   return `insert into ${ident(assumedSchema.turns.table)} (${names.join(", ")})\nvalues\n${values.join(",\n")};`;
 }
 
 function insertSessions(rows: readonly SessionRow[]): string {
   const columns = assumedSchema.sessions.columns;
   const names = Object.values(columns).map((column) => ident(column.name));
+
   const values = rows.map((row) => {
     const cells: Record<keyof typeof columns, string> = {
       sessionId: sqlString(row.session_id),
@@ -97,6 +102,7 @@ function insertSessions(rows: readonly SessionRow[]): string {
     };
     return `  (${Object.values(cells).join(", ")})`;
   });
+
   return `insert into ${ident(assumedSchema.sessions.table)} (${names.join(", ")})\nvalues\n${values.join(",\n")};`;
 }
 

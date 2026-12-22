@@ -9,6 +9,7 @@ export async function withLock<T>(key: string, task: () => Promise<T>): Promise<
     () => undefined,
   );
   locks.set(key, settled);
+
   try {
     return await run;
   } finally {

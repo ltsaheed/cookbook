@@ -15,6 +15,7 @@ export default defineChannel({
           // Linear retries anything other than a 200.
           return new Response(null, { status: parsed.reason === "stale" ? 401 : 200 });
         }
+
         const issue = parsed.issue;
         route.waitUntil(
           route.send(formatBuildPrompt(issue), {
@@ -23,6 +24,7 @@ export default defineChannel({
             title: issue.title === "" ? undefined : issue.title,
           }),
         );
+
         return new Response(null, { status: 200 });
       },
     }),

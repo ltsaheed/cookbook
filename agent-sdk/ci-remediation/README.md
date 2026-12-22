@@ -75,8 +75,8 @@ Copy `agent-sdk/ci-remediation/` and edit two files:
 | `autoMerge` | `{ enabled: false, method: "squash" }` | Whether a green two-way fix auto-merges into the failing PR branch (`"merge"` is always used for Part 1 of a stack so Part 2's diff stays clean). |
 | `protectedBranches` | `main`, `master`, `release/**`, `releases/**` | Never remediate PRs whose head branch matches these. |
 | `fixBranchPrefix` | `"ci-fix/"` | Prefix of every create-only fix branch. |
-| `denyPaths` | `[]` | Extra paths to reject, on top of the built-in cross-ecosystem list in `bot/lib/door-policy.ts`. |
-| `oneWayPaths` | `["**/billing/**", "**/pricing/**"]` | Extra paths that always need human review, on top of the built-in cross-ecosystem list in `bot/lib/door-policy.ts`. |
+| `denyPaths` | `[]` | Extra paths to reject, on top of the built-in cross-ecosystem list in `bot/lib/door-paths.ts`. |
+| `oneWayPaths` | `["**/billing/**", "**/pricing/**"]` | Extra paths that always need human review, on top of the built-in cross-ecosystem list in `bot/lib/door-paths.ts`. |
 | `riskyContent` | `"reject"` | Reject added lines with process execution, outbound network, env reads, or encoded payloads (`"review"` escalates them to one-way instead). |
 | `limits.maxFiles`, `limits.maxChangedLines` | `8`, `200` | Hard caps per fix; larger diffs are rejected. |
 | `limits.twoWayMaxFiles`, `limits.twoWayMaxChangedLines` | `3`, `60` | Above these, all files become one-way. |
@@ -102,7 +102,7 @@ mixed         failing PR branch  <-  Part 1 (two-way)  <-  Part 2 (one-way)
 
 PR bodies and comments use readable, sanitized Markdown (secrets, raw HTML, external tracking images, `javascript:` links, HTML section markers, and `@mentions` are scrubbed or defanged) and include a direct link to the Cloud Agent run plus its local verification summary.
 
-The host-side merge gate (`bot/lib/remediation.ts` + `bot/lib/merge-gate.ts`) runs without a model when CI finishes on a `ci-fix/*` branch. It merges a two-way PR only when `autoMerge.enabled` is true, the fix PR still points at the classified SHA, the failing PR has no unexpected new commits, every check run and commit status is complete and green, and every originally failed job/workflow ran and passed (not skipped). After Part 1 of a stack merges (whether by host code or manually by a human), Part 2 is retargeted to the failing PR branch and the PR author is requested as reviewer.
+The host-side merge gate (`bot/lib/fix-branch-run.ts` + `bot/lib/merge-gate.ts`) runs without a model when CI finishes on a `ci-fix/*` branch. It merges a two-way PR only when `autoMerge.enabled` is true, the fix PR still points at the classified SHA, the failing PR has no unexpected new commits, every check run and commit status is complete and green, and every originally failed job/workflow ran and passed (not skipped). After Part 1 of a stack merges (whether by host code or manually by a human), Part 2 is retargeted to the failing PR branch and the PR author is requested as reviewer.
 
 ## Tools, skills, and extensions
 
@@ -265,9 +265,14 @@ agent-sdk/ci-remediation/
 │   │   └── cloud/       extension.ts + disabled raw tools/ & skills/handoff.ts
 │   ├── tools/           get_failure, read_repo_file, launch_fix, finalize_fix, report_no_fix
 │   ├── skills/          triage-ci-failure, merge-danger
-│   └── lib/             config, paths, redact, door-policy, split-stack, merge-gate,
-│                        pr-body, github, state, eligibility, runtime, failure-report,
-│                        cloud-fix, remediation, scope, fake-runtime,
+│   └── lib/             config, paths, redact, runtime, scope, state, eligibility,
+│                        door-policy, door-paths, content-markers, line-diff,
+│                        split-stack, merge-gate, pr-body, failure-report,
+│                        github, github-payloads, octokit-api, repo-tree, push-commit,
+│                        cloud-fix-prompt, launch-fix, cloud-report, inspect-branch,
+│                        finalize-fix, remediation, fix-branch-run, evaluate-fix-pr,
+│                        supersede-fix, outcome, fake-git-repo, fake-github,
+│                        fake-cloud-agents, eval-fixture,
 │                        feedback/ (shared feedback code), feedback-setup, fake-feedback, lock
 ├── scripts/             export-feedback.ts
 ├── test/                offline unit and end-to-end flow tests

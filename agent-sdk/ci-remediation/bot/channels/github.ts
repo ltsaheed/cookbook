@@ -2,7 +2,8 @@ import { githubChannel, type GitHubEventContext } from "@grok/agent-sdk/channels
 import { agentConfig, watchesRepo } from "../lib/config.js";
 import { FEEDBACK_WEBHOOK_EVENTS, parseGitHubFeedback } from "../lib/feedback/github-events.js";
 import { openFeedback } from "../lib/feedback-setup.js";
-import { commitEmails, octokitGitHubApi } from "../lib/github.js";
+import { commitEmails } from "../lib/github.js";
+import { octokitGitHubApi } from "../lib/octokit-api.js";
 import { abandonTurn, handleRunEvent } from "../lib/remediation.js";
 import { scopeAttributes, WEBHOOK_AUTHENTICATOR, webhookDeps } from "../lib/scope.js";
 

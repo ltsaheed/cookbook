@@ -1,5 +1,5 @@
-import type { LaunchFixInput } from "../bot/lib/cloud-fix.js";
-import type { EvalFixture } from "../bot/lib/fake-runtime.js";
+import type { LaunchFixInput } from "../bot/lib/cloud-fix-prompt.js";
+import type { EvalFixture } from "../bot/lib/eval-fixture.js";
 import type { NoFixReport } from "../bot/lib/remediation.js";
 
 export type EvalScenario = {

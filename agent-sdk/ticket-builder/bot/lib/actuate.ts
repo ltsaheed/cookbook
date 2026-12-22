@@ -93,12 +93,14 @@ export async function actuate(input: ActuateInput): Promise<ActuateResult> {
   if (input.tracker.kind === "none") {
     return { status: "not_connected" };
   }
+
   const comment = input.comment?.trim() ?? "";
   const marker = commentMarker(input.change, issueKey);
   const postedComment = marker === undefined || comment === "" ? comment : `${comment}\n\n\`${marker}\``;
   if (input.change.action === "record" && comment === "") {
     return { status: "failed", message: "record needs a comment" };
   }
+
   const names = input.mcp.names();
   if (!names.includes(input.tracker.writeConnection)) {
     return { status: "not_connected" };
@@ -238,6 +240,7 @@ async function readLabels(
   if (!read.ok) {
     return read;
   }
+
   const payload = resultPayload(read.result);
   const issue = asRecord(payload) && asRecord(payload.issue) ? payload.issue : payload;
   const labels = asRecord(issue) ? labelNames(issue.labels) : undefined;

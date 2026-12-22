@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { finalizeFix, launchFix, parseCloudReport } from "../bot/lib/cloud-fix.js";
+import { parseCloudReport } from "../bot/lib/cloud-report.js";
 import { agentConfig, DEFAULT_LIMITS } from "../bot/lib/config.js";
 import { parseGitHubFeedback } from "../bot/lib/feedback/github-events.js";
 import { buildFailureReport, readJobLogPage, readRepoFile } from "../bot/lib/failure-report.js";
-import { type EvalFixture, openEvalFixture } from "../bot/lib/fake-runtime.js";
+import { type EvalFixture, openEvalFixture } from "../bot/lib/eval-fixture.js";
+import { finalizeFix } from "../bot/lib/finalize-fix.js";
+import { launchFix } from "../bot/lib/launch-fix.js";
 import { abandonTurn, handleRunEvent, reportNoFix } from "../bot/lib/remediation.js";
 import { attemptToken } from "../bot/lib/state.js";
 
@@ -177,11 +179,13 @@ test("mixed-door Cloud Agent diff splits into stacked Part 1 + Part 2 and retarg
     evidence: "AssertionError: expected 2 to be 3",
     instructions: "Fix src/paging.ts and openapi.yaml.",
   });
+
   const finalized = (await finalizeFix(deps, record)) as {
     status: string;
     shape: string;
     pullRequests: Array<{ number: number; door: string; branch: string; base: string }>;
   };
+
   assert.equal(finalized.status, "opened");
   assert.equal(finalized.shape, "stacked");
   assert.equal(finalized.pullRequests.length, 2);
@@ -258,10 +262,12 @@ test("finalizeFix rejects denied paths, diverged base, test deletions, secrets, 
       evidence: "AssertionError: expected 2 to be 3",
       instructions: "Fix pageCount.",
     });
+
     const res = (await finalizeFix(deps, record)) as {
       status: string;
       violations: Array<{ rule: string }>;
     };
+
     assert.equal(res.status, "rejected-by-gates", tc.name);
     assert.equal(res.violations[0]?.rule, tc.expectedRule, tc.name);
     assert.equal(github.allFixPrs().length, 0, `${tc.name}: no PR opened`);
@@ -304,12 +310,14 @@ test("finalizeFix handles still-running, error, and cloud agent no-fix outcomes"
       },
     }),
   );
+
   await launchFix(noFix.deps, noFix.record, {
     rootCause: "bug in pageCount",
     evidence: "AssertionError: expected 2 to be 3",
     instructions: "Fix pageCount.",
   });
   const nfRes = (await finalizeFix(noFix.deps, noFix.record)) as { status: string; classification: string };
+
   assert.equal(nfRes.status, "no-fix");
   assert.equal(nfRes.classification, "flaky-test");
 });
@@ -367,6 +375,7 @@ test("red fix CI retries once with previousFix attached, then escalates when ret
       blastRadius: "module",
     }),
   });
+
   await launchFix(deps, retryOutcome.record, {
     rootCause: "second attempt",
     evidence: "attempt 1 failed log",
@@ -375,6 +384,7 @@ test("red fix CI retries once with previousFix attached, then escalates when ret
   const second = (await finalizeFix(deps, retryOutcome.record)) as {
     pullRequests: Array<{ number: number }>;
   };
+
   const pr2 = github.pulls.get(second.pullRequests[0]!.number)!;
 
   github.seedRun(

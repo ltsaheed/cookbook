@@ -77,6 +77,7 @@ export function fixDecision(
   const rawBranch = stringField(run.head_branch);
   const conclusion = stringField(run.conclusion);
   const buildId = numberField(run.id);
+
   if (
     repo === undefined ||
     sha === undefined ||

@@ -330,9 +330,11 @@ export function noFixComment(input: {
     "",
     codeBlock(input.evidence, EVIDENCE_CHARS),
   ];
+
   if (input.suggestion !== undefined && input.suggestion.trim() !== "") {
     lines.push("", "### Suggested next step", "", sanitizeMarkdown(input.suggestion, SUGGESTION_CHARS));
   }
+
   return comment(lines);
 }
 
