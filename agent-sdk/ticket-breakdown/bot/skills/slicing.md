@@ -32,6 +32,9 @@ description: Use when splitting a parent ticket into children. Covers slice shap
   code from assumptions. Use TBD for anything unknown.
 - Keep every child's description in the same section order so they are
   easy to review side by side.
+- When a child needs a new or changed screen and the ticket links no
+  design for it, suggest the label `ui-design-required`. Do not suggest
+  it for backend work or small copy changes.
 - Set priority from the parent's urgency, following the priority rule
   in the `hierarchy` skill. Never change the parent's priority.
 - Propose dependency links only when the parent text or an obvious

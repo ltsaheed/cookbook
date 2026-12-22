@@ -43,8 +43,8 @@ parent's type decides the child type.
 Reply with these sections:
 
 - What Cursor proposes: every proposed child with its summary,
-  estimate, priority and description, for example "New: <title> (2
-  SP)". Include the mode used.
+  estimate, priority, description and any suggested label, for example
+  "New: <title> (2 SP)". Include the mode used.
 - What changed since the last run: human edits and comments only. Only
   on a rework.
 - Needs decision: open questions, unclear scope, conflicts and anything

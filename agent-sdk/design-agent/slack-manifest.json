@@ -1,0 +1,3 @@
+{
+  "botScopes": ["app_mentions:read", "chat:write", "im:history", "im:read", "im:write"]
+}

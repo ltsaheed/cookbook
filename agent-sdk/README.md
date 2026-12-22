@@ -20,6 +20,10 @@ Examples land as sibling directories of this file. Each one has a README, `pnpm-
 
 Watches pull request CI. When a run fails, it triages the failure, has a Cursor Cloud Agent write and test a fix, and opens a fix pull request against the failing branch.
 
+### [Design agent](design-agent)
+
+Designs new screens and draws them in Figma, using only the colors, fonts and components on your brand page. Starts from a Slack mention or the Linear label `ui-design-required`. It does not write app code.
+
 ### [FinOps analysis bot](finops-analysis-bot)
 
 A daily 20:00 UTC reporter. It reads one day of Cursor agent turn and session runs, computes one report object, and posts a Slack thread from it: a parent message with the headline figures and one PNG chart per section.

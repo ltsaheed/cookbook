@@ -74,6 +74,8 @@ None of these calls Jira or a model.
 
 The reply lists each proposed child with its summary, estimate, priority, and description, followed by open questions and a sizing summary.
 
+It suggests the label `ui-design-required` for a child that needs a new or changed screen and has no design yet. It never adds the label itself. The [design agent](../design-agent) starts from that label in Linear.
+
 ## Configure the agent
 
 Edit the Markdown files under `bot/` to match your Jira project and planning conventions:
