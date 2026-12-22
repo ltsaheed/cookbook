@@ -169,13 +169,13 @@ A tool is something the model can do. A skill is a set of written instructions t
 
 Feedback tells you whether the fixes are any good, so you know what to improve.
 
-When a fix pull request merges or closes, the agent sends the author one Slack message asking for a score out of 10 and what it could have done better. If the agent closes a fix to try again, it asks about the next one instead. It also saves people's comments and reviews on the fix, and whether it was merged.
+When a fix pull request merges or closes, the agent sends the author one Slack direct message. The message names the fix pull request, shows buttons numbered 1 to 10, and asks the author to click a score and reply in the thread with what it could have done better. Once they answer, the message updates to confirm what was saved. If the agent closes a fix to try again, it asks about the next one instead. It also saves people's comments and reviews on the fix, and whether it was merged.
 
 The agent does not learn from this by itself. Feedback never reaches the model and never changes its instructions, code, or settings. A person reads the records and decides what to change.
 
 | Feedback | When it is stored |
 | --- | --- |
-| Slack score and comment | The author picks a score, replies in the message's thread, or sends the bot a direct message within 7 days of the ask. Another score replaces the first. |
+| Slack score and comment | The author clicks a 1–10 button, replies in the message's thread, or sends the bot a direct message within 7 days of the ask. Clicking another score replaces the first. |
 | PR comments, inline comments, and reviews | A person posts one on a fix PR. Bots, the agent's own account, and `ignoredLogins` are skipped. Later edits are not tracked. |
 | Outcome | The fix PR is merged or closed. `changedByHuman` says whether a person added a commit to it first. |
 
