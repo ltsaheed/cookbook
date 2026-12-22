@@ -1,0 +1,61 @@
+---
+description: Where TypeScript code lives in an agent-sdk template, what each file exports, and the pnpm check to run
+globs: **/*.ts,**/*.tsx
+alwaysApply: false
+---
+
+# TypeScript file structure
+
+## Where code goes
+
+The Agent SDK loads files by path. A helper in a discovery folder is loaded as a definition and fails validation.
+
+| Path | Contents | Export |
+| --- | --- | --- |
+| `bot/agent.ts` | `defineAgent` config only | default |
+| `bot/tools/<name>.ts` | One tool | default |
+| `bot/channels/`, `hooks/`, `schedules/`, `reminders/`, `mcp-connections/`, `host-connections/` | One definition per file | default |
+| `bot/lib/` | All shared and domain logic. The SDK never scans it | named only |
+| `evals/` | `evals.config.ts`, `*.eval.ts` and their fixtures | default for suites and config, named for fixtures |
+| `test/` | `node:test` unit tests, `*.test.ts` | none |
+| `scripts/` | Command-line entry points | none |
+
+`evals/` and `test/` sit beside `bot/`, never inside it. Create only the folders the template uses.
+
+## Keep definitions thin
+
+A definition file holds its schema, description and wiring. Branching, parsing and API calls go in `bot/lib/`, where tests can import them.
+
+```ts
+// Good: bot/tools/finalize_fix.ts
+export default defineTool({
+  description: "Check the finished fix and open the pull request.",
+  inputSchema,
+  execute: async (input, ctx) => finalizeFix(ctx, input),
+});
+```
+
+## Modules in `bot/lib/`
+
+- One responsibility per file, named after it: `parse-event.ts`, `redact.ts`. No `utils.ts`, `helpers.ts` or `common.ts`.
+- Split a file before it passes 400 lines.
+- Declare a type beside the code that owns it. Use `types.ts` only for types that several modules share and none owns.
+- No `index.ts` barrels and no `export *`. Import from the file that defines the name.
+- No circular imports. `bot/lib/` never imports from `bot/tools/` or `bot/channels/`.
+- Export only what another file imports.
+- No I/O at import time. Read secrets inside the function that needs them, because hosted startup runs before secrets exist.
+
+## Tooling
+
+Templates use pnpm. Commit `pnpm-lock.yaml`, set `packageManager` in `package.json`, and do not add `package-lock.json`, `yarn.lock` or `bun.lock`. Write commands in docs and scripts as `pnpm`.
+
+`pnpm check` runs the typecheck, unit tests and `agent-sdk validate`:
+
+```json
+"typecheck": "tsc -p tsconfig.json --noEmit",
+"test": "node --import tsx --test \"test/**/*.test.ts\"",
+"validate": "agent-sdk validate --dir .",
+"check": "pnpm typecheck && pnpm test && pnpm validate"
+```
+
+Run `pnpm check` in the template directory after a TypeScript change, and fix what it reports.

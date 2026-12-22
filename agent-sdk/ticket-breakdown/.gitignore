@@ -1,0 +1,9 @@
+node_modules
+dist
+.agent-sdk
+.bdk
+*.log
+.env
+.env.*
+!.env.example
+.agent-serve

@@ -1,0 +1,81 @@
+---
+description: Interface versus type, narrowing, casts and exhaustive switches in agent-sdk templates
+globs: **/*.ts,**/*.tsx
+alwaysApply: false
+---
+
+# TypeScript type safety
+
+## `interface` or `type`
+
+Use `interface` for a named object shape: inputs, config, dependencies, class contracts.
+
+Use `type` for everything else, and for these object shapes:
+
+- **Values the SDK serializes**: tool `execute` results, `ctx.host.kv.put` values, and every named shape nested inside them. An `interface` has no index signature, so `tsc` rejects it there.
+- Unions, tuples, function types, mapped types, `Pick`/`Omit` results and `z.infer`.
+
+```ts
+// Bad: TS2322, "Index signature for type 'string' is missing in type 'IClaimResult'"
+interface IClaimResult { claimed: boolean }
+execute: async (): Promise<IClaimResult> => ({ claimed: true }),
+
+// Good
+interface IClaimInput { issueKey: string }
+type ClaimResult = { claimed: boolean };
+```
+
+Derive a type from its Zod schema with `z.infer`. Do not write the same shape twice.
+
+## Untrusted values
+
+Webhook bodies, API responses, `JSON.parse` results and KV reads start as `unknown`. Narrow them with a Zod schema or a type guard before use.
+
+```ts
+// Bad
+const issue = JSON.parse(text) as BuildIssue;
+
+// Good
+const parsed: unknown = JSON.parse(text);
+const issue = issueSchema.parse(parsed);
+```
+
+- No `any`, `@ts-ignore` or `@ts-nocheck`. `@ts-expect-error` needs a reason on the same line.
+- No non-null `!`. Check the value and return or throw. In tests, use `assert.ok(value)`.
+- No `as` casts except `as const`. A test double may use `as unknown as T` when it stubs only the members the test calls.
+- Compare with `=== undefined` or `=== null` when `""`, `0` or `false` is a valid value.
+
+## Unions over flags
+
+Model outcomes as a discriminated union, so invalid combinations do not compile. Use string-literal unions, not `enum`.
+
+```ts
+// Bad
+type ParseResult = { ok: boolean; issue?: BuildIssue; error?: string };
+
+// Good
+type ParseResult = { ok: true; issue: BuildIssue } | { ok: false; error: string };
+```
+
+## Exhaustive `switch`
+
+A `switch` over a union handles every member and ends with a `never` check. A `switch` over an open `string` or `number` needs a real `default` instead.
+
+```ts
+switch (change.action) {
+  case "claim":
+    return claim(change);
+  case "abort":
+    return abort(change);
+  default: {
+    const unhandled: never = change;
+    throw new Error(`Unhandled change: ${JSON.stringify(unhandled)}`);
+  }
+}
+```
+
+## Signatures
+
+- Exported functions declare their return type. Callbacks and SDK `define*` arguments stay inferred.
+- Mark arrays and records the function does not mutate as `readonly`.
+- Accept the narrowest SDK type that works, such as `Pick<HostKvApi, "get" | "put">`, so tests need no casts.
