@@ -3,7 +3,7 @@ export const theme = {
   coverEyebrow: "DAILY REPORT",
   coverTitle: "Cursor FinOps",
   page: { width: 595, height: 842, margin: 48, contentTop: 66, bottomLimit: 780 },
-  header: { logoWidth: 78, logoTop: 28, ruleY: 50 },
+  header: { ruleY: 50 },
   footer: { ruleY: 796, textY: 806 },
   cover: { bandHeight: 268 },
   font: { regular: "Helvetica", bold: "Helvetica-Bold" },
@@ -17,7 +17,6 @@ export const theme = {
     white: "#FFFFFF",
     coverBand: "#0B0F14",
     coverMuted: "#A7A9AC",
-    logoSwoosh: "#A7A9AC",
   },
 } as const;
 

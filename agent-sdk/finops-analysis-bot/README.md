@@ -182,7 +182,7 @@ A table with rows ends with a total row. A table with no rows prints `No rows.` 
 The layout is fixed in [`bot/lib/pdf.ts`](bot/lib/pdf.ts) and [`bot/lib/theme.ts`](bot/lib/theme.ts). Every report has the same parts:
 
 - **Cover page.** The report title, the report date written out, and the results for that day: turn spend, session spend, average cost per turn and per session, failure spend, in-progress to failure cost, and the highest spending turn and session. Below that are the top model, category, and team, and a contents list with the page of each section.
-- **Header on every page.** A small SpaceX logo on the left. The report title, the report date, and the business id on the right.
+- **Header on every page.** No logo. The report title, the report date, and the business id on the right.
 - **Sections.** The eight sections above, in order. Each has a table and a captioned bar chart.
 - **Footer on every page.** The business id, the report date, the data source, and `Page N of M`.
 
@@ -201,8 +201,6 @@ Regenerate all three after a change to the renderer, the theme, or the sample da
 ```bash
 npm run report:examples
 ```
-
-The logo is drawn from vector outlines in [`bot/lib/logo.ts`](bot/lib/logo.ts), so the PDF needs no image file. To use another mark, replace the outlines there.
 
 ## Spend rules
 
@@ -488,7 +486,7 @@ npm test
 
 | File | Covers |
 | --- | --- |
-| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the logo header and footer on every page, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
+| `tests/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the text header and footer on every page with no logo, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
 | `tests/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
 | `tests/agent.test.ts` | Hosted egress lists the Slack hosts and any other entry is an exact `host:port`, and the schedule uses `REPORT_CRON_UTC` |
 | `tests/readme.test.ts` | This README against the code. See [Keeping this README current](#keeping-this-readme-current) |
@@ -508,7 +506,6 @@ npx agent-sdk eval --dir .
 | --- | --- | --- |
 | Colours, fonts, page size | `theme` in `bot/lib/theme.ts` | Rebuild the samples |
 | The cover, the header, or the footer | `bot/lib/pdf.ts` | Rebuild the samples, update `bot/instructions.md` and [Report format](#report-format) |
-| The header logo | The outlines in `bot/lib/logo.ts` | Same as above |
 | Section title or definition line | `sections` in `bot/lib/theme.ts` | Rebuild the samples, update `bot/instructions.md` and [Report sections](#report-sections) |
 | Add or reorder a section | `sections` in `bot/lib/theme.ts`, the `switch` in `bot/lib/pdf.ts`, and `DailyReport` in `bot/lib/metrics.ts` if it needs a new figure | Same as above |
 | Slack wording | `templates/slack-highlights.txt` | Rebuild the samples, update the expected text in `tests/report.test.ts` and [Slack message](#slack-message) |
@@ -573,7 +570,6 @@ bot/lib/dates.ts                          UTC day window, the previous-day rule,
 bot/lib/db.ts                             read-only Postgres client and SQL guard
 bot/lib/hash.ts                           key-sorted JSON and SHA-256
 bot/lib/highlights.ts                     fills the Slack template from the report
-bot/lib/logo.ts                           header logo as vector outlines
 bot/lib/metrics.ts                        computes the DailyReport object
 bot/lib/money.ts                          integer-cent parsing and formatting
 bot/lib/paths.ts                          project root and direct-run check

@@ -56,8 +56,8 @@ same change as the code. Do not leave it for a follow-up.
 
 ## Report format
 
-- `examples/<slug>/` holds the reference reports: `report.pdf`, one `page-N.png` per page, and `highlights.txt`. Look at the PNGs before changing `bot/lib/pdf.ts`, `bot/lib/theme.ts`, or `bot/lib/logo.ts`.
-- Page 1 stays the cover with the day's results. Every page keeps the logo header and the numbered footer.
+- `examples/<slug>/` holds the reference reports: `report.pdf`, one `page-N.png` per page, and `highlights.txt`. Look at the PNGs before changing `bot/lib/pdf.ts` or `bot/lib/theme.ts`.
+- Page 1 stays the cover with the day's results. Every page keeps the text header and the numbered footer.
 - After a renderer, theme, or sample-data change, run `npm run report:examples` (needs `pdftoppm`) and commit the output. `npm test` compares the committed PDFs with a fresh render.
 
 ## Pointers
