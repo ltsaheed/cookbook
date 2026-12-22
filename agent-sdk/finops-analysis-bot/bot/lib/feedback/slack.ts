@@ -58,7 +58,7 @@ const HOW_TO_COMMENT: Record<AskPlace, string> = {
   "direct-message": "Pick a score, then reply here with what it could have done better.",
   "report-thread":
     "Pick a score. To say more, reply in this thread and start with `feedback:`. " +
-    "Other replies are not treated as an answer to this message.",
+    "Other replies are saved too, but not as your answer.",
 };
 
 /** Slack mrkdwn that names the report and its headline numbers. */

@@ -368,7 +368,7 @@ The agent asks once the parent message and all six charts are in Slack. It does 
 
 The agent confirms each answer. In a thread, only you see the confirmation. Each person's answers are stored separately.
 
-Other replies in the thread are treated as normal conversation, not as an answer. The agent does not reply to them.
+Other replies in the thread are treated as normal conversation. They are saved, but not as an answer, and the agent does not reply to them.
 
 ### What is collected without asking
 
