@@ -62,12 +62,14 @@ describe("ticket-breakdown project", () => {
       "OTEL_EXPORTER_OTLP_ENDPOINT",
       "OTEL_EXPORTER_OTLP_HEADERS",
       "OTEL_SERVICE_NAME",
+      "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE",
     ]);
 
     const envExample = await readFile(join(PROJECT_DIR, ".env.example"), "utf8");
-    assert.match(envExample, /^OTEL_EXPORTER_OTLP_ENDPOINT=/m);
-    assert.match(envExample, /^OTEL_EXPORTER_OTLP_HEADERS=/m);
-    assert.match(envExample, /^OTEL_SERVICE_NAME=ticket-breakdown-agent$/m);
+    assert.match(envExample, /^#\s*OTEL_EXPORTER_OTLP_ENDPOINT=/m);
+    assert.match(envExample, /^#\s*OTEL_EXPORTER_OTLP_HEADERS=/m);
+    assert.match(envExample, /^#\s*OTEL_SERVICE_NAME=ticket-breakdown-agent$/m);
+    assert.match(envExample, /^#\s*OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=/m);
   });
 
   it("uses placeholder project key ACME in instructions and README", async () => {

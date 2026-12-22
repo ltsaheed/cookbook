@@ -94,7 +94,7 @@ Edit the Markdown files under `bot/` to match your Jira project and planning con
 | Skill | `estimation` | Story Point scale (`1, 2, 3, 5`) and splitting rule when a slice exceeds 5 points. |
 | Skill | `rework` | Diffing human edits and refining existing children without duplicating or overwriting human work. |
 
-## Permissions
+## Safety
 
 Enforced by the agent's configuration:
 
@@ -121,11 +121,20 @@ For hosted deployments (`npx agent-sdk deploy`):
 
 1. Add your collector hostname to `hosting.egressDomains` in `bot/agent.ts` (for example, `"otlp-gateway-prod-us-east-0.grafana.net"`).
 2. Set the declared secrets (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`) with `npx agent-sdk secret set <slug> <NAME>`. Header values must be URL-encoded.
-3. For backends that require cumulative metrics (such as Grafana Cloud), also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`.
+3. For backends that require cumulative metrics (such as Grafana Cloud), also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative` with `npx agent-sdk secret set <slug> OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`.
 
 Agent SDK automatically traces turns and Jira MCP tool calls using OpenTelemetry GenAI semantic conventions.
 
-## Hosting
+## Deploy
+
+1. Edit `bot/instructions.md` (replace `ACME` with your Jira project key) and any skills under `bot/skills/`.
+2. Connect Jira in Cursor with read access to your project.
+3. Validate, commit, and push your changes before deploying:
+
+   ```bash
+   pnpm check
+   npx agent-sdk deploy
+   ```
 
 `npx agent-sdk deploy` runs the agent on Cursor hosting with the deploying account's Jira connection. You don't need to run your own server.
 
@@ -133,6 +142,7 @@ Agent SDK automatically traces turns and Jira MCP tool calls using OpenTelemetry
 
 ```text
 agent-sdk/ticket-breakdown/
+├── README.md
 ├── bot/
 │   ├── agent.ts, instructions.md
 │   ├── mcp-connections/ tracker.ts
