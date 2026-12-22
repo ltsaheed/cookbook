@@ -1,5 +1,6 @@
 {
   "name": "finops-analysis-bot",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.9.0",
@@ -15,6 +16,7 @@
     "check": "pnpm typecheck && pnpm test && pnpm validate",
     "report:sample": "node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples/standard-day",
     "report:examples": "node --import tsx scripts/render-examples.ts",
+    "feedback:export": "node --import tsx scripts/export-feedback.ts",
     "dev": "agent-sdk dev",
     "eval:design": "agent-sdk eval --dir . --tag design"
   },

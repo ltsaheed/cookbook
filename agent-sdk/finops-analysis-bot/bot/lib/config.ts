@@ -1,3 +1,5 @@
+import type { IFeedbackSettings } from "./feedback/collect.js";
+
 export type DataSource = "sample" | "supabase";
 export type Delivery = "file" | "slack";
 
@@ -13,12 +15,29 @@ export type FinopsConfig = {
 
 export const ENV_PREFIX = "FINOPS_ANALYSIS_BOT_";
 
+/** The SDK's Slack channel adds `_SLACK_BOT_TOKEN` and `_SLACK_APP_TOKEN` to this. */
+export const SLACK_ENV_PREFIX = "FINOPS_ANALYSIS_BOT";
+
 /**
  * The daily schedule, in UTC. This constant is the only place it is set.
  * Cursor hosting registers schedules at deploy, before any environment value
  * reaches the agent, so there is no environment override. Edit it and redeploy.
  */
 export const REPORT_CRON_UTC = "0 20 * * *";
+
+/** Who is asked for feedback, how often, and who may export it. */
+export const feedbackSettings: IFeedbackSettings = {
+  enabled: true,
+  ask: { sampleRate: 1, minGapHours: 24 },
+  // Under 24 hours, because a daily run can start slightly less than a day after the last one.
+  threadAsk: { sampleRate: 1, minGapHours: 20 },
+  slackUserIds: {},
+  reportChannelIds: [],
+  exportUserIds: [],
+};
+
+/** Set on Cursor hosting, where clicks and replies arrive without an app token. */
+const HOSTED_ENV = "AGENT_SERVE_GENERATION";
 
 const DEFAULT_BUSINESS_ID = "cursor";
 const CHANNEL_ID = /^[CGD][A-Z0-9]+$/;
@@ -86,4 +105,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): FinopsConfig {
     slackChannel,
     timezone: "UTC",
   };
+}
+
+/** Whether button clicks and replies can reach this process. */
+export function canReceiveSlackEvents(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env[required("SLACK_APP_TOKEN")] || env[HOSTED_ENV]);
 }

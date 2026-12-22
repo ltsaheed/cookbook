@@ -2,6 +2,7 @@ import type { HostFilesApi, HostKvApi } from "@grok/agent-sdk";
 import { z } from "zod";
 
 import { loadConfig } from "./config.js";
+import type { IDailyReport } from "./metrics.js";
 import { buildDailyArtifacts, type IReportArtifacts } from "./pipeline.js";
 import { postSlackMessage, uploadSlackThreadImage, type ISlackClient } from "./slack.js";
 import { THEME } from "./theme.js";
@@ -12,6 +13,14 @@ export interface IDeliveryInput {
   files: Pick<HostFilesApi, "write">;
   kv: Pick<HostKvApi, "get" | "put">;
   fetchFn?: typeof fetch;
+  /** Called once a run has posted the last missing part of a thread. It must not throw. */
+  onDelivered?: (posted: IPostedReport) => Promise<unknown>;
+}
+
+export interface IPostedReport {
+  report: IDailyReport;
+  channelId: string;
+  threadTs: string;
 }
 
 export type DeliveryResult = {
@@ -94,6 +103,11 @@ export async function deliverDailyReport(input: IDeliveryInput): Promise<Deliver
   const started =
     previous?.channel === config.slackChannel ? previous : await startThread(input.kv, thread);
   await postCharts(input.kv, thread, started);
+  await input.onDelivered?.({
+    report: artifacts.report,
+    channelId: config.slackChannel,
+    threadTs: started.threadTs,
+  });
   return { ...result, delivered: "slack", threadTs: started.threadTs };
 }
 
