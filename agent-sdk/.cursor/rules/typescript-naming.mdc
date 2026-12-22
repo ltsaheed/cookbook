@@ -1,0 +1,47 @@
+---
+description: TypeScript identifier and filename naming in agent-sdk templates, including the I prefix on interfaces
+globs: **/*.ts,**/*.tsx
+alwaysApply: false
+---
+
+# TypeScript naming
+
+## Interfaces start with `I`
+
+Every `interface` declared in a template is `I` plus a PascalCase noun, in `bot/`, `evals/`, `test/` and `scripts/`, exported or not.
+
+```ts
+// Bad
+interface Helper { run(): void }
+interface Ihelper { run(): void }
+
+// Good
+interface IHelper { run(): void }
+```
+
+- `type` aliases, classes and generics take no `I` or `T` prefix: `type BuildAction`, `class CaseStore`, `<T>`, `<TInput>`.
+- Imported types keep their published name. Do not alias `ToolContext` to `IToolContext`.
+- When converting a `type` to an `interface`, rename every reference in the same change.
+
+## Identifiers
+
+| Kind | Case | Example |
+| --- | --- | --- |
+| Type, interface, class | PascalCase | `IFixRun`, `FixDecision` |
+| Function, variable, parameter, property | camelCase | `parseQueueEvent` |
+| Module-level fixed string, number, boolean, regex, list or lookup table | UPPER_SNAKE_CASE | `ISSUE_KEY`, `SIZE_CAPS` |
+| Module-level schema, client or config object | camelCase | `inputSchema`, `agentConfig` |
+
+- Treat acronyms as words: `prUrl`, `parseHtml`, not `prURL`, `parseHTML`.
+- Type guards start with `is`: `isRecord(value): value is Record<string, unknown>`.
+- Numbers that carry a unit end with it: `REPLAY_WINDOW_MS`, `maxLogChars`, not `timeout`.
+- Keep the spelling an external payload uses (`workflow_run`, `head_sha`) at the parse boundary, and map it to camelCase there.
+
+## Filenames
+
+| Location | Case | Example |
+| --- | --- | --- |
+| `bot/tools/` | snake_case, because the filename is the tool name the model calls | `record_build.ts` |
+| `bot/lib/`, `scripts/`, `test/`, `evals/` | kebab-case | `parse-event.ts`, `parse-event.test.ts` |
+
+Filenames under `channels/`, `mcp-connections/`, `host-connections/`, `subagents/`, `extensions/`, `hooks/` and `reminders/` are runtime IDs too. Do not rename one, or a tool, for style alone: routes, prompts, evals and stored state refer to it. New IDs match `[A-Za-z0-9][A-Za-z0-9_-]*` and never contain `__`, which the SDK reserves for extensions.
