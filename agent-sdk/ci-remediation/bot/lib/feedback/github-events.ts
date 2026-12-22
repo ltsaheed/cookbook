@@ -138,12 +138,12 @@ export function hasHumanCommit(
   );
 }
 
-function pullSubject(repo: string, pull: z.infer<typeof pullSchema>): FeedbackSubject {
+export function pullSubject(repo: string, number: number): FeedbackSubject {
   return {
     type: "pull_request",
     repo,
-    number: pull.number,
-    url: `https://github.com/${repo}/pull/${pull.number}`,
+    number,
+    url: `https://github.com/${repo}/pull/${number}`,
   };
 }
 
@@ -160,7 +160,7 @@ function fromComment(
   }
   return {
     id: `github:${source}:${comment.id}`,
-    subject: pullSubject(repo, pull),
+    subject: pullSubject(repo, pull.number),
     source,
     actor: comment.user ?? undefined,
     comment: text,
@@ -184,7 +184,7 @@ function fromReview(payload: unknown): IGitHubFeedback | undefined {
   }
   return {
     id: `github:pr_review:${event.review.id}`,
-    subject: pullSubject(event.repository.full_name, event.pull_request),
+    subject: pullSubject(event.repository.full_name, event.pull_request.number),
     source: "pr_review",
     actor: event.review.user ?? undefined,
     comment: text === "" ? null : text,
@@ -213,7 +213,7 @@ function fromClosed(payload: unknown): IGitHubFeedback | undefined {
   if (event === undefined) {
     return undefined;
   }
-  const subject = pullSubject(event.repository.full_name, event.pull_request);
+  const subject = pullSubject(event.repository.full_name, event.pull_request.number);
   return {
     // One outcome per pull request: closing it again after a reopen replaces the record.
     id: `github:pr_outcome:${subjectKey(subject)}`,

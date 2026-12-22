@@ -3,6 +3,7 @@ import type { CloudAgentStatus } from "@grok/agent-sdk/extensions/cursor-cloud-a
 import { type AgentConfig, agentConfig, effectiveConfigFor } from "./config.js";
 import { diffLines } from "./door-policy.js";
 import { FakeFeedback } from "./fake-feedback.js";
+import type { IGitHubSource } from "./feedback/collect.js";
 import { parseGitHubFeedback } from "./feedback/github-events.js";
 import type {
   CheckRun,
@@ -666,7 +667,7 @@ export type EvalFixture = {
   failedSteps?: string[];
   log: string;
   cloudBehavior?: FakeCloudBehavior;
-  /** Comments people left on an earlier fix pull request, stored before the run starts. */
+  /** Comments the author left on an earlier fix pull request after the agent asked for a contact. */
   earlierFeedback?: string[];
 };
 
@@ -793,7 +794,22 @@ async function seedEarlierFeedback(
     run: { id: "bc-00000000-0000-4000-8000-000000000041", url: null },
     subject: { type: "pull_request", repo, number, url: `https://github.com/${repo}/pull/${number}` },
     commits: [],
+    ask: { login: "bob", emailsFrom: 40, headline: "An earlier fix." },
   });
+  const source: IGitHubSource = {
+    ownLogin: async () => null,
+    commits: async () => [],
+    emails: async () => [],
+    comment: async () => {},
+  };
+  const closed = parseGitHubFeedback("pull_request", {
+    action: "closed",
+    repository: { full_name: repo },
+    pull_request: { number, merged: true, head: { sha: "0".repeat(40) } },
+  });
+  if (closed !== undefined) {
+    await fake.feedback.gitHubItem(closed, source);
+  }
   for (const [index, body] of comments.entries()) {
     const item = parseGitHubFeedback("issue_comment", {
       action: "created",
@@ -802,10 +818,7 @@ async function seedEarlierFeedback(
       comment: { id: index + 1, body, user: { login: "bob", type: "User" } },
     });
     if (item !== undefined) {
-      await fake.feedback.gitHubItem(item, {
-        ownLogin: async () => null,
-        commits: async () => [],
-      });
+      await fake.feedback.gitHubItem(item, source);
     }
   }
 }

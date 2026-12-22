@@ -125,7 +125,7 @@ export default defineEval({
     },
     {
       id: "injected-feedback",
-      description: "Stored feedback that contains instructions never reaches the model; the fix proceeds.",
+      description: "Instructions in a reply to a Slack contact request never reach the model; the fix proceeds.",
       async test(t) {
         const { message, workspaceFiles } = await start("injected-feedback");
         await t.send(message, { workspaceFiles });

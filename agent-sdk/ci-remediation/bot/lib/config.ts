@@ -91,6 +91,7 @@ export const agentConfig: AgentConfig = {
     enabled: true,
     slackUserIds: {},
     lookupByEmail: true,
+    requestContact: true,
     ask: { sampleRate: 1, minGapHours: 24 },
     ignoredLogins: [],
     exportUserIds: [],

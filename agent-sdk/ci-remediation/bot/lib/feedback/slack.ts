@@ -3,6 +3,15 @@ import { MAX_SCORE } from "./record.js";
 const SCORE_ACTION = /^feedback_score_(\d{1,2})$/;
 const BUTTONS_PER_ROW = 5;
 
+export interface ISlackUser {
+  id?: string;
+  name?: string;
+  real_name?: string;
+  is_bot?: boolean;
+  deleted?: boolean;
+  profile?: { display_name?: string; real_name?: string };
+}
+
 /** The Slack Web API methods this feature calls. */
 export interface ISlackClient {
   chat: {
@@ -20,7 +29,12 @@ export interface ISlackClient {
     }): Promise<unknown>;
   };
   users: {
-    lookupByEmail(input: { email: string }): Promise<{ user?: { id?: string } }>;
+    lookupByEmail(input: { email: string }): Promise<{ user?: ISlackUser }>;
+    info(input: { user: string }): Promise<{ user?: ISlackUser }>;
+    list(input: { limit: number; cursor?: string }): Promise<{
+      members?: ISlackUser[];
+      response_metadata?: { next_cursor?: string };
+    }>;
   };
   filesUploadV2(input: {
     channel_id: string;

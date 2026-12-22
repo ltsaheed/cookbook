@@ -1,5 +1,6 @@
 import { effectiveConfigFor } from "./config.js";
 import { isFailedConclusion, judgePull, selectPull, settle, triageRun } from "./eligibility.js";
+import { pullSubject } from "./feedback/github-events.js";
 import { repoFullName, type WorkflowRun } from "./github.js";
 import { withLock } from "./lock.js";
 import { type CheckState, decideGate, type Decision, type GatePr, summarizeChecks } from "./merge-gate.js";
@@ -107,11 +108,16 @@ async function closeSupersededFix(
   deps: Deps,
   record: CaseRecord,
   reason: "retry" | "new-commits",
+  /** True when another attempt follows. The author is then asked about that one instead. */
+  triesAgain: boolean,
 ): Promise<void> {
   const body = supersededComment({ reason });
   for (const fix of stackPrs(record.fix)) {
     if (fix.state !== "open") {
       continue;
+    }
+    if (triesAgain) {
+      await deps.feedback.workReplaced(pullSubject(repoFullName(record.repo), fix.number));
     }
     try {
       await deps.api.createComment(fix.number, body);
@@ -157,7 +163,7 @@ async function openCase(deps: Deps, run: WorkflowRun, branch: string): Promise<O
 
     if (settled.state === "no-failures") {
       if (existing !== undefined && existing.headSha !== run.headSha && existing.status === "fix-open") {
-        await closeSupersededFix(deps, existing, "new-commits");
+        await closeSupersededFix(deps, existing, "new-commits", false);
         existing.status = "superseded";
         await deps.store.save(existing);
         return { kind: "done", action: "superseded-fix-closed" };
@@ -175,7 +181,7 @@ async function openCase(deps: Deps, run: WorkflowRun, branch: string): Promise<O
     }
 
     if (existing !== undefined && existing.status === "fix-open") {
-      await closeSupersededFix(deps, existing, "new-commits");
+      await closeSupersededFix(deps, existing, "new-commits", true);
     }
 
     const priorAttempts = existing?.totalAttempts ?? 0;
@@ -516,7 +522,7 @@ async function handleFixBranchRun(deps: Deps, branch: string): Promise<Outcome> 
             }
           }
         }
-        await closeSupersededFix(deps, record, "retry");
+        await closeSupersededFix(deps, record, "retry", true);
         record.previousFix = {
           attempt: record.attempt,
           sha: top?.sha ?? record.headSha,

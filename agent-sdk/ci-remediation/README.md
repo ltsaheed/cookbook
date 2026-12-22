@@ -33,8 +33,9 @@ flowchart TD
   C -- red, retries spent --> H[Request review & escalate comment]
   C -- green, two-way, auto-merge on --> Y[Merge classified SHA into failing PR branch]
   C -- green, otherwise --> R[Request review from PR author]
-  A & O & M --> S[Slack message: score out of 10?]
-  S & P[Comments, reviews, merge or close on the fix PR] --> D[(Feedback records)]
+  A & O & M --> P[Comments, reviews, merge or close on the fix PR]
+  P -- merged or closed --> S[Slack message: score out of 10?]
+  P & S --> D[(Feedback records)]
 ```
 
 Four design boundaries carry the architecture:
@@ -118,7 +119,7 @@ The host-side merge gate (`bot/lib/remediation.ts` + `bot/lib/merge-gate.ts`) ru
 
 ## Feedback
 
-When a fix PR opens, the agent sends the failing PR's author one Slack message that asks for a score out of 10 and what it could have done better. It also stores what people say and do on the fix PR. Use the records to decide what to improve: a person makes every change. Feedback never reaches the model and never changes prompts, code, or config.
+When a fix PR merges or closes, the agent sends the failing PR's author one Slack message that asks for a score out of 10 and what it could have done better. If the agent closes a fix PR to try again, it asks about the next one instead. It also stores what people say and do on the fix PR. Use the records to decide what to improve: a person makes every change. Feedback never reaches the model and never changes prompts, code, or config.
 
 | Feedback | When it is stored |
 | --- | --- |
@@ -127,6 +128,17 @@ When a fix PR opens, the agent sends the failing PR's author one Slack message t
 | Outcome | The fix PR is merged or closed. `changedByHuman` says whether a person added a commit to it first. |
 
 GitHub feedback is always collected, whether or not the author is asked.
+
+### Find the author on Slack
+
+The agent tries these in order: `slackUserIds`, the contact the author gave before, and the email on their commits. If nobody matches, it comments once on the fix PR, tags the author, and asks for their Slack name, handle, member ID, or email. Only the author's replies on that PR count.
+
+- Host code compares the reply with Slack's user list. The model never sees it. A name or handle must be alone on its line, apart from words like "My name is", and must match exactly one active person.
+- On a match, the agent sends the Slack message, remembers the member ID for that login, and does not store the reply.
+- With no match, the reply is stored as an ordinary PR comment and the author can try again. The agent does not comment again.
+- An author can name someone else, who then gets that author's messages. To correct a wrong match, add the login to `slackUserIds`.
+
+The request is a PR comment, so everyone who can read the repository can read the reply. Set `requestContact: false` to turn it off.
 
 ### Set up Slack
 
@@ -137,22 +149,23 @@ GitHub feedback is always collected, whether or not the author is asked.
 | --- | --- |
 | `chat:write`, `im:write` | Send the message and update it once an answer is saved. |
 | `im:history` | Receive replies. |
-| `users:read`, `users:read.email` | Find the author by email. Not needed with `lookupByEmail: false`. |
+| `users:read`, `users:read.email` | Find the author by email, or by the contact they reply with. |
 | `files:write` | Send the export file. |
 
-On GitHub, the existing `contents-write` permission is enough. The channel also subscribes to `issue_comment`, `pull_request_review_comment`, `pull_request_review`, and `pull_request` events.
+On GitHub, the existing `contents-write` permission is enough, including for the contact comment. The channel also subscribes to `issue_comment`, `pull_request_review_comment`, `pull_request_review`, and `pull_request` events.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `true` | `false` sends no messages and stores no records. |
 | `slackUserIds` | `{}` | GitHub login to Slack member ID. Checked first. |
 | `lookupByEmail` | `true` | If the login is not in the map, look the author up in Slack by the email on their commits in the failing PR. GitHub `noreply` addresses are skipped. |
+| `requestContact` | `true` | If nobody matches, comment on the fix PR to ask the author for their Slack contact. |
 | `ask.sampleRate` | `1` | Share of fix PRs to ask about, from `0` to `1`. |
-| `ask.minGapHours` | `24` | Shortest time between two messages to one person, so a bad CI day or a stacked fix sends one message, not several. `0` turns it off. |
+| `ask.minGapHours` | `24` | Shortest time between two asks to one person, including contact comments, so a bad CI day or a stacked fix leads to one ask, not several. Fixes that close within the gap are skipped, not asked about later. `0` turns it off. |
 | `ignoredLogins` | `[]` | More GitHub logins to treat as bots. |
 | `exportUserIds` | `[]` | Slack member IDs that may download all records. |
 
-If no Slack user matches, nobody is asked. The log line `feedback-ask` gives the result for each fix PR. A message that fails to send is not retried, so nobody is asked twice.
+The log line `feedback-ask` gives the result for each fix PR, and `feedback-contact` says whether a reply matched. A message that fails to send is not retried, so nobody is asked twice.
 
 ### Read the records
 
@@ -174,13 +187,13 @@ Each line is one record. [`bot/lib/feedback/record.ts`](bot/lib/feedback/record.
 | `changedByHuman` | Outcomes only. `null` if it could not be checked. A person who amends the agent's own commit is not detected. |
 | `url`, `createdAt` | Link to the source item, and when it was given (for Slack, last changed). |
 
-**Stored data.** Records hold GitHub logins, Slack member IDs, and what people wrote, with secrets redacted and comments cut at 4,000 characters. Emails are looked up but not stored. Records live in the agent's artifact store and are not deleted automatically. A self-hosted agent keeps the newest 100,000.
+**Stored data.** Records hold GitHub logins, Slack member IDs, and what people wrote, with secrets redacted and comments cut at 4,000 characters. Emails are looked up but not stored, and are redacted from comments. The agent's key-value store also keeps the member ID of each author who gave a contact. Records live in the agent's artifact store and are not deleted automatically. A self-hosted agent keeps the newest 100,000.
 
 **Treat comments as untrusted.** An export can contain text written to manipulate a model. Fence it as data before you give it to one, and keep exports out of git (`feedback*.jsonl` is ignored).
 
 ### Copy this to another agent
 
-Copy `bot/lib/feedback/`, `bot/lib/lock.ts`, `bot/artifacts.ts`, `bot/channels/slack.ts`, `scripts/export-feedback.ts`, and `slack-manifest.json` as they are, and add the `feedback:export` script to `package.json`. Then write the agent-specific parts: `bot/lib/feedback-setup.ts` (agent name and text cleaner), the `feedback` settings in `config.ts`, calls to `workOpened` and `askPerson` where the work is created, and, if the agent opens PRs, `collectFeedback` in the GitHub channel.
+Copy `bot/lib/feedback/`, `bot/lib/lock.ts`, `bot/artifacts.ts`, `bot/channels/slack.ts`, `scripts/export-feedback.ts`, and `slack-manifest.json` as they are, and add the `feedback:export` script to `package.json`. Then write the agent-specific parts: `bot/lib/feedback-setup.ts` (agent name and text cleaner), the `feedback` settings in `config.ts`, and a call to `workOpened` where the work is created. An agent that opens PRs also needs `collectFeedback` in the GitHub channel, which asks when a PR closes, and a call to `workReplaced` before it closes a PR to try again. Any other agent calls `askPerson` when its work is done.
 
 ## Safety notes
 

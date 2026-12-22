@@ -606,6 +606,18 @@ export function octokitGitHubApi(octokit: OctokitLike, repo: RepoRef): GitHubApi
   };
 }
 
+/** Emails on the commits that one person wrote in a pull request. */
+export async function commitEmails(
+  api: Pick<GitHubApi, "listPullCommits">,
+  pullNumber: number,
+  login: string,
+): Promise<string[]> {
+  const commits = await api.listPullCommits(pullNumber);
+  return commits.flatMap((commit) =>
+    commit.author?.login === login && commit.email !== null ? [commit.email] : [],
+  );
+}
+
 // ---- Git Trees reader (does not follow symlinks or submodules) ------------
 
 export type ResolvedEntry =

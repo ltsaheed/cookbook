@@ -2,7 +2,7 @@ import { githubChannel, type GitHubEventContext } from "@grok/agent-sdk/channels
 import { agentConfig, watchesRepo } from "../lib/config.js";
 import { FEEDBACK_WEBHOOK_EVENTS, parseGitHubFeedback } from "../lib/feedback/github-events.js";
 import { openFeedback } from "../lib/feedback-setup.js";
-import { octokitGitHubApi } from "../lib/github.js";
+import { commitEmails, octokitGitHubApi } from "../lib/github.js";
 import { abandonTurn, handleRunEvent } from "../lib/remediation.js";
 import { scopeAttributes, WEBHOOK_AUTHENTICATOR, webhookDeps } from "../lib/scope.js";
 
@@ -70,7 +70,7 @@ export default githubChannel({
   },
 });
 
-/** Store feedback from host code. The task never calls `send`, so no model turn starts. */
+/** Handle feedback in host code. The task never calls `send`, so no model turn starts. */
 function collectFeedback(ctx: GitHubEventContext): { task: () => Promise<void> } | null {
   const item = parseGitHubFeedback(ctx.eventName, ctx.payload);
   if (item === undefined || !watchesRepo(agentConfig, ctx.repository.fullName)) {
@@ -85,6 +85,12 @@ function collectFeedback(ctx: GitHubEventContext): { task: () => Promise<void> }
         ownLogin: () => api.getViewerLogin(),
         commits: async () =>
           subject.type === "pull_request" ? api.listPullCommits(subject.number) : [],
+        emails: (pullNumber, login) => commitEmails(api, pullNumber, login),
+        comment: async (body) => {
+          if (subject.type === "pull_request") {
+            await api.createComment(subject.number, body);
+          }
+        },
       });
     },
   };

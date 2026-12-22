@@ -4,7 +4,7 @@ import {
   type IFeedbackDeps,
 } from "./feedback/collect.js";
 import type { FeedbackRecord } from "./feedback/record.js";
-import type { ISlackClient } from "./feedback/slack.js";
+import type { ISlackClient, ISlackUser } from "./feedback/slack.js";
 import { cleanUntrusted } from "./redact.js";
 import { memoryKv } from "./state.js";
 
@@ -16,6 +16,7 @@ export class FakeFeedback {
   readonly updates: Parameters<ISlackClient["chat"]["update"]>[0][] = [];
   readonly records = new Map<string, FeedbackRecord>();
   readonly slackUsersByEmail = new Map<string, string>();
+  readonly slackUsers: ISlackUser[] = [];
   readonly logs: string[] = [];
   postError: Error | undefined;
   readonly feedback: IFeedback;
@@ -58,6 +59,21 @@ export class FakeFeedback {
             throw new Error("An API error occurred: users_not_found");
           }
           return { user: { id } };
+        },
+        info: async ({ user: id }) => {
+          const user = this.slackUsers.find((candidate) => candidate.id === id);
+          if (user === undefined) {
+            throw new Error("An API error occurred: user_not_found");
+          }
+          return { user };
+        },
+        list: async ({ cursor }) => {
+          const index = Number(cursor ?? 0);
+          const next = index + 1 < this.slackUsers.length ? String(index + 1) : "";
+          return {
+            members: this.slackUsers.slice(index, index + 1),
+            response_metadata: { next_cursor: next },
+          };
         },
       },
       filesUploadV2: async () => undefined,

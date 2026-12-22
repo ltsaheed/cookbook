@@ -74,6 +74,16 @@ export const workSchema = z.object({
   subject: subjectSchema,
   /** Commits the agent pushed. Empty for work that is not a pull request. */
   commits: z.array(z.string()),
+  /** Who to ask once the pull request merges or closes. Omit it to only collect feedback. */
+  ask: z
+    .object({
+      login: z.string().min(1),
+      /** Pull request whose commits may show the person's email. */
+      emailsFrom: z.number().int().positive(),
+      /** Slack mrkdwn that names the work. Build it from trusted values only. */
+      headline: z.string(),
+    })
+    .optional(),
 });
 
 export type FeedbackWork = z.infer<typeof workSchema>;

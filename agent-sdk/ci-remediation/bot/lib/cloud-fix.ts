@@ -10,7 +10,8 @@ import {
   type ProposedFile,
   type Violation,
 } from "./door-policy.js";
-import type { FeedbackSubject } from "./feedback/record.js";
+import { pullSubject } from "./feedback/github-events.js";
+import type { FeedbackWork } from "./feedback/record.js";
 import {
   type FileWrite,
   type PullFile,
@@ -723,8 +724,9 @@ export async function finalizeFix(
       await deps.store.save(record);
       await deps.feedback.workOpened({
         run: { id: agent.agentId, url: agent.url },
-        subject: fixSubject(repo, fix.number),
+        subject: pullSubject(repo, fix.number),
         commits: stackPrs(stack).map((opened) => opened.sha),
+        ask: feedbackAsk(repo, record, fix.number),
       });
       parentSha = push.commitSha;
       baseBranch = branch;
@@ -765,7 +767,6 @@ export async function finalizeFix(
   }
 
   const prs = stackPrs(stack);
-  await askForFeedback(deps, record, prs);
   await deps.api.createComment(
     record.pr.number,
     fixOpenedComment({
@@ -788,36 +789,14 @@ export async function finalizeFix(
   };
 }
 
-/** One message per fix pull request, sent to the author of the pull request that failed. */
-async function askForFeedback(
-  deps: Deps,
-  record: CaseRecord,
-  prs: readonly FixPr[],
-): Promise<void> {
-  const repo = repoFullName(record.repo);
-  const login = record.pr.author;
-  const emails = async (): Promise<string[]> => {
-    const commits = await deps.api.listPullCommits(record.pr.number);
-    return commits.flatMap((commit) =>
-      commit.author?.login === login && commit.email !== null ? [commit.email] : [],
-    );
-  };
-  const failing = `<https://github.com/${repo}/pull/${record.pr.number}|#${record.pr.number}>`;
-  for (const fix of prs) {
-    const subject = fixSubject(repo, fix.number);
-    await deps.feedback.askPerson({
-      subject,
-      person: { login, emails },
-      headline: `The CI remediation agent opened <${subject.url}|${repo}#${fix.number}> to fix CI on your pull request ${failing}.`,
-    });
-  }
-}
-
-function fixSubject(repo: string, number: number): FeedbackSubject {
+/** The author of the pull request that failed is asked about the fix once it merges or closes. */
+function feedbackAsk(repo: string, record: CaseRecord, fixNumber: number): FeedbackWork["ask"] {
+  const failing = record.pr.number;
+  const link = (number: number, label: string): string =>
+    `<https://github.com/${repo}/pull/${number}|${label}>`;
   return {
-    type: "pull_request",
-    repo,
-    number,
-    url: `https://github.com/${repo}/pull/${number}`,
+    login: record.pr.author,
+    emailsFrom: failing,
+    headline: `The CI remediation agent opened ${link(fixNumber, `${repo}#${fixNumber}`)} to fix CI on your pull request ${link(failing, `#${failing}`)}.`,
   };
 }
