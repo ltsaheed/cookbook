@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { finalizeFix, launchFix, parseCloudReport } from "../bot/lib/cloud-fix.js";
-import { DEFAULT_LIMITS } from "../bot/lib/config.js";
+import { agentConfig, DEFAULT_LIMITS } from "../bot/lib/config.js";
+import { parseGitHubFeedback } from "../bot/lib/feedback/github-events.js";
 import { buildFailureReport, readJobLogPage, readRepoFile } from "../bot/lib/failure-report.js";
 import { type EvalFixture, openEvalFixture } from "../bot/lib/fake-runtime.js";
 import { abandonTurn, handleRunEvent, reportNoFix } from "../bot/lib/remediation.js";
@@ -314,8 +315,13 @@ test("finalizeFix handles still-running, error, and cloud agent no-fix outcomes"
 });
 
 test("red fix CI retries once with previousFix attached, then escalates when retries exhausted", async () => {
-  const { deps, github, cloud, record } = await openEvalFixture(
-    baseFixture({ config: { limits: { ...DEFAULT_LIMITS, maxRetries: 1 } } }),
+  const { deps, github, cloud, feedback, record } = await openEvalFixture(
+    baseFixture({
+      config: {
+        limits: { ...DEFAULT_LIMITS, maxRetries: 1 },
+        feedback: { ...agentConfig.feedback, slackUserIds: { alice: "U0ALICE" } },
+      },
+    }),
   );
   await launchFix(deps, record, {
     rootCause: "bug in pageCount",
@@ -392,6 +398,23 @@ test("red fix CI retries once with previousFix attached, then escalates when ret
   const escalated = await handleRunEvent(deps, 9301);
   assert.deepEqual(escalated, { kind: "done", action: "escalated" });
   assert.deepEqual(github.pulls.get(pr2.number)?.requestedReviewers, ["alice"]);
+
+  for (const pr of [pr1, pr2]) {
+    const closed = parseGitHubFeedback("pull_request", {
+      action: "closed",
+      repository: { full_name: "acme/app" },
+      pull_request: { number: pr.number, merged: false, head: { sha: pr.headSha } },
+    });
+    assert.ok(closed !== undefined);
+    await feedback.feedback.gitHubItem(closed, {
+      ownLogin: async () => null,
+      commits: async () => [],
+      emails: async () => [],
+      comment: async () => {},
+    });
+  }
+  assert.equal(feedback.posted.length, 1);
+  assert.match(feedback.posted[0]?.text ?? "", new RegExp(`#${pr2.number}\\b`));
 });
 
 test("comment-only mode refuses launchFix and accepts reportNoFix; abandonTurn allows retry", async () => {

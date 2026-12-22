@@ -1,0 +1,39 @@
+{
+  "action": "closed",
+  "repository": {
+    "id": 1,
+    "name": "checkout",
+    "full_name": "acme/checkout",
+    "html_url": "https://github.com/acme/checkout",
+    "owner": {
+      "login": "acme",
+      "id": 2
+    },
+    "private": true
+  },
+  "sender": {
+    "login": "bob",
+    "id": 11,
+    "type": "User"
+  },
+  "pull_request": {
+    "number": 101,
+    "title": "fix(ci): repair CI for #42 [two-way]",
+    "html_url": "https://github.com/acme/checkout/pull/101",
+    "state": "closed",
+    "merged": true,
+    "user": {
+      "login": "ci-remediator[bot]",
+      "type": "Bot"
+    },
+    "head": {
+      "ref": "ci-fix/pr-42/22222222-1/two-way",
+      "sha": "3333333333333333333333333333333333333333"
+    },
+    "base": {
+      "ref": "feature/page-count",
+      "sha": "2222222222222222222222222222222222222222"
+    },
+    "closed_at": "2026-12-02T12:08:00Z"
+  }
+}

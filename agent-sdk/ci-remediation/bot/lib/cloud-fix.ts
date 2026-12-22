@@ -10,6 +10,8 @@ import {
   type ProposedFile,
   type Violation,
 } from "./door-policy.js";
+import { pullSubject } from "./feedback/github-events.js";
+import type { FeedbackWork } from "./feedback/record.js";
 import {
   type FileWrite,
   type PullFile,
@@ -720,6 +722,12 @@ export async function finalizeFix(
       record.fix = stack;
       record.status = "fix-open";
       await deps.store.save(record);
+      await deps.feedback.workOpened({
+        run: { id: agent.agentId, url: agent.url },
+        subject: pullSubject(repo, fix.number),
+        commits: stackPrs(stack).map((opened) => opened.sha),
+        ask: feedbackAsk(repo, record, fix.number),
+      });
       parentSha = push.commitSha;
       baseBranch = branch;
     }
@@ -778,5 +786,17 @@ export async function finalizeFix(
     pullRequests: prs.map(describeFixPr),
     message:
       "Fix pull request(s) are open against the failing PR branch. Host code will handle merge or review once CI finishes. Stop.",
+  };
+}
+
+/** The author of the pull request that failed is asked about the fix once it merges or closes. */
+function feedbackAsk(repo: string, record: CaseRecord, fixNumber: number): FeedbackWork["ask"] {
+  const failing = record.pr.number;
+  const link = (number: number, label: string): string =>
+    `<https://github.com/${repo}/pull/${number}|${label}>`;
+  return {
+    login: record.pr.author,
+    emailsFrom: failing,
+    headline: `The CI remediation agent opened ${link(fixNumber, `${repo}#${fixNumber}`)} to fix CI on your pull request ${link(failing, `#${failing}`)}.`,
   };
 }

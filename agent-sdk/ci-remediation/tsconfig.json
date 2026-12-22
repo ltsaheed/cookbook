@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["bot/**/*.ts", "test/**/*.ts", "evals/**/*.ts"]
+  "include": ["bot/**/*.ts", "test/**/*.ts", "evals/**/*.ts", "scripts/**/*.ts"]
 }

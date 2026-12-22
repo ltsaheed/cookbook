@@ -5,6 +5,8 @@
  * All repos on one GitHub channel must share one GitHub owner.
  */
 
+import type { IFeedbackSettings } from "./feedback/collect.js";
+
 export type Mode = "fix-pr" | "comment-only";
 export type MergeMethod = "squash" | "merge" | "rebase";
 export type RiskyContent = "reject" | "review";
@@ -52,6 +54,8 @@ export type AgentConfig = {
    */
   riskyContent: RiskyContent;
   perRepo?: Readonly<Record<string, RepoOverride>>;
+  /** Who to ask for feedback, how often, and who may export it. */
+  feedback: IFeedbackSettings;
 };
 
 export const DEFAULT_LIMITS: Limits = {
@@ -83,6 +87,15 @@ export const agentConfig: AgentConfig = {
   oneWayPaths: ["**/billing/**", "**/pricing/**"],
   riskyContent: "reject",
   perRepo: {},
+  feedback: {
+    enabled: true,
+    slackUserIds: {},
+    lookupByEmail: true,
+    requestContact: true,
+    ask: { sampleRate: 1, minGapHours: 24 },
+    ignoredLogins: [],
+    exportUserIds: [],
+  },
 };
 
 export type EffectiveRepoConfig = {

@@ -40,7 +40,18 @@ test("project loads strictly with no diagnostics and exposes the exact intended 
   assert.deepEqual(cloud.reminders, ["cloud__cloud-agent-stop-watch"]);
 
   const github = info.channels.find((channel) => channel.id === "github");
-  assert.deepEqual(github?.githubWebhookEvents, ["workflow_run"]);
+  assert.deepEqual(github?.githubWebhookEvents, [
+    "workflow_run",
+    "issue_comment",
+    "pull_request_review_comment",
+    "pull_request_review",
+    "pull_request",
+  ]);
+  assert.deepEqual(
+    info.channels.map((channel) => channel.id).sort(),
+    ["cloud__cursor-cloud-agents", "github", "http", "slack"],
+  );
+  assert.deepEqual(info.artifacts, { kinds: ["feedback"], agentTool: false, max: 100_000 });
 
   assert.deepEqual(info.hosting?.egressDomains, [...HOSTING_EGRESS_DOMAINS]);
   assert.deepEqual([...(info.hosting?.secretNames ?? [])].sort(), [
@@ -57,9 +68,9 @@ test("model has read-only workspace tools in a sandbox and nothing else built in
   assert.equal(agent.local?.sandbox, true);
 });
 
-test("webhook fixtures are workflow_run payloads for a watched repository", async () => {
+test("workflow_run webhook fixtures are payloads for a watched repository", async () => {
   const dir = join(PROJECT_DIR, "fixtures", "github");
-  const files = (await readdir(dir)).filter((file) => file.endsWith(".json")).sort();
+  const files = (await readdir(dir)).filter((file) => file.startsWith("workflow_run.")).sort();
   assert.deepEqual(files, [
     "workflow_run.completed.failure.json",
     "workflow_run.completed.fix-branch.json",

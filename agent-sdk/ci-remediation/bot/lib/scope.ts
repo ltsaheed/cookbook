@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ToolContext, ToolExecuteResult } from "@grok/agent-sdk";
+import type { ArtifactsApi, HostContext, ToolContext, ToolExecuteResult } from "@grok/agent-sdk";
 import {
   getCloudAgent,
   launchCloudAgent,
 } from "@grok/agent-sdk/extensions/cursor-cloud-agents";
 import { agentConfig } from "./config.js";
 import { type EvalFixture, openEvalFixture } from "./fake-runtime.js";
+import { openFeedback } from "./feedback-setup.js";
 import { octokitGitHubApi, type RepoRef } from "./github.js";
 import {
   type CloudAgentClient,
@@ -81,6 +82,8 @@ export function webhookDeps(input: {
   octokit: Parameters<typeof octokitGitHubApi>[0];
   repo: RepoRef;
   kv: ConstructorParameters<typeof CaseStore>[0];
+  host: Pick<HostContext, "kv" | "slack">;
+  artifacts: ArtifactsApi;
 }): Deps {
   return {
     api: octokitGitHubApi(input.octokit, input.repo),
@@ -94,6 +97,7 @@ export function webhookDeps(input: {
         throw new Error("cloud.get cannot be called outside a tool turn");
       },
     },
+    feedback: openFeedback(input),
     now: () => new Date(),
     log: (event, fields) => console.info(`[ci-remediation] ${event}`, fields ?? {}),
     simulated: false,
@@ -158,6 +162,7 @@ export async function resolveScope(ctx: ToolContext): Promise<Scope | Refusal> {
     store: new CaseStore(kv),
     config: agentConfig,
     cloud: liveCloudClient(ctx),
+    feedback: openFeedback(ctx),
     now: () => new Date(),
     log: (event, fields) => console.info(`[ci-remediation] ${event}`, fields ?? {}),
     simulated: false,
