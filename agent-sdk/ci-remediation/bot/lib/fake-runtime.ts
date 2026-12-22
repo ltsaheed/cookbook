@@ -796,12 +796,14 @@ async function seedEarlierFeedback(
     commits: [],
     ask: { login: "bob", emailsFrom: 40, headline: "An earlier fix." },
   });
+
   const source: IGitHubSource = {
     ownLogin: async () => null,
     commits: async () => [],
     emails: async () => [],
     comment: async () => {},
   };
+
   const closed = parseGitHubFeedback("pull_request", {
     action: "closed",
     repository: { full_name: repo },
@@ -810,6 +812,7 @@ async function seedEarlierFeedback(
   if (closed !== undefined) {
     await fake.feedback.gitHubItem(closed, source);
   }
+
   for (const [index, body] of comments.entries()) {
     const item = parseGitHubFeedback("issue_comment", {
       action: "created",

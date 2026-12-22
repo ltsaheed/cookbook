@@ -185,6 +185,7 @@ export function createFeedback(deps: IFeedbackDeps): IFeedback {
       if (comment.text === "") {
         return false;
       }
+
       const addComment = (ask: Ask): Ask => ({
         ...ask,
         comments: [...ask.comments.filter((earlier) => earlier.ts !== ts), comment],
@@ -192,11 +193,13 @@ export function createFeedback(deps: IFeedbackDeps): IFeedback {
       if (await answerAsk(deps, { channelId, messageTs: threadTs, slackUserId }, addComment)) {
         return true;
       }
+
       const last = await readLastAsk(deps, slackUserId);
       const ageMs = last === undefined ? Infinity : deps.now().getTime() - Date.parse(last.at);
       if (last === undefined || threadTs !== ts || ageMs > LOOSE_REPLY_HOURS * HOUR_MS) {
         return false;
       }
+
       return answerAsk(
         deps,
         { channelId: last.channelId, messageTs: last.ts, slackUserId },
@@ -209,6 +212,7 @@ export function createFeedback(deps: IFeedbackDeps): IFeedback {
       if (work === undefined) {
         return false;
       }
+
       const ownLogin = await source.ownLogin();
       const isAutomated = (actor: GitHubActor): boolean =>
         isAutomation(actor, ownLogin, deps.settings.ignoredLogins);
@@ -216,9 +220,11 @@ export function createFeedback(deps: IFeedbackDeps): IFeedback {
       if (human === undefined && item.source !== "pr_outcome") {
         return false;
       }
+
       if (human !== undefined && (await contactReceived(deps, work, human, item))) {
         return true;
       }
+
       await deps.save({
         schemaVersion: 1,
         id: item.id,
@@ -232,6 +238,7 @@ export function createFeedback(deps: IFeedbackDeps): IFeedback {
         url: item.url,
         createdAt: item.createdAt ?? deps.now().toISOString(),
       });
+
       const { ask } = work;
       if (item.source === "pr_outcome" && ask !== undefined) {
         const ending = item.outcome === "merged" ? "was merged" : "was closed without merging";
@@ -242,6 +249,7 @@ export function createFeedback(deps: IFeedbackDeps): IFeedback {
           comment: source.comment,
         });
       }
+
       return true;
     },
   };
@@ -252,6 +260,7 @@ async function askOrRequestContact(deps: IFeedbackDeps, input: IAskRequest): Pro
   if (work === undefined) {
     throw new Error("the work was not tracked");
   }
+
   const { login } = input.person;
   return withLock(personKey("lock", login), async () => {
     const lastAskedAt = await readText(deps, personKey("last-asked", login));
@@ -265,6 +274,7 @@ async function askOrRequestContact(deps: IFeedbackDeps, input: IAskRequest): Pro
     if (!decision.ask) {
       return decision.reason;
     }
+
     const slack = await deps.slack();
     const remembered = await readText(deps, personKey("slack-user", login));
     const slackUserId = await findSlackUser(slack, deps.settings, input.person, remembered);
@@ -273,9 +283,11 @@ async function askOrRequestContact(deps: IFeedbackDeps, input: IAskRequest): Pro
       await sendAsk(deps, slack, { work, headline: input.headline, slackUserId });
       return "asked";
     }
+
     if (input.comment === undefined || !deps.settings.requestContact) {
       return "no-slack-user";
     }
+
     await claimAsk(deps, work, login, { status: "contact-requested", headline: input.headline });
     await input.comment(contactRequest(login));
     return "contact-requested";
@@ -293,11 +305,13 @@ async function contactReceived(
   if (comment === null || author.login.toLowerCase() !== work.ask?.login.toLowerCase()) {
     return false;
   }
+
   return withLock(personKey("lock", author.login), async () => {
     const progress = await readProgress(deps, work, author.login);
     if (progress?.status !== "contact-requested") {
       return progress?.contactItem === item.id;
     }
+
     const logged = { work: subjectKey(work.subject) };
     let matched = false;
     try {
@@ -307,6 +321,7 @@ async function contactReceived(
       if (slackUserId === undefined) {
         return false;
       }
+
       matched = true;
       await deps.kv.put(personKey("slack-user", author.login), slackUserId);
       await claimAsk(deps, work, author.login, { status: "sent", contactItem: item.id });
@@ -342,6 +357,7 @@ async function sendAsk(
   if (sent.channel === undefined || sent.ts === undefined) {
     throw new Error("Slack did not return the message it posted");
   }
+
   const ask: Ask = { ...input, score: null, comments: [] };
   await deps.kv.put(askKey(sent.channel, sent.ts), ask);
   await deps.kv.put(`${PREFIX}/last-ask/${input.slackUserId}`, {
@@ -366,8 +382,10 @@ async function answerAsk(
     ) {
       return false;
     }
+
     const ask = change(stored);
     await deps.kv.put(key, ask);
+
     const comment = ask.comments.map((entry) => entry.text).join("\n\n");
     await deps.save({
       schemaVersion: 1,
@@ -382,6 +400,7 @@ async function answerAsk(
       url: null,
       createdAt: deps.now().toISOString(),
     });
+
     await showSaved(deps, target, ask);
     return true;
   });

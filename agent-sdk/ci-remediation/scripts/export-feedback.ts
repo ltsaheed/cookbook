@@ -35,8 +35,10 @@ const records = await readFeedback(async ({ kind, limit, cursor }) => {
   if (!response.ok) {
     throw new Error(`${endpoint} answered ${response.status}`);
   }
+
   const page = pageSchema.parse(await response.json());
   return { records: page.artifacts, nextCursor: page.nextPageToken ?? undefined };
 });
+
 await writeFile(values.out, toJsonl(records));
 console.log(`Wrote ${records.length} feedback records to ${values.out}`);

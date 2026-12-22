@@ -13,6 +13,7 @@ export async function readFeedback(
 ): Promise<FeedbackRecord[]> {
   const records: FeedbackRecord[] = [];
   let cursor: string | undefined;
+
   do {
     const page = await readPage({ kind: FEEDBACK_KIND, limit: PAGE_SIZE, cursor });
     for (const row of page.records) {
@@ -23,5 +24,6 @@ export async function readFeedback(
     }
     cursor = page.nextCursor;
   } while (cursor !== undefined);
+
   return records.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }

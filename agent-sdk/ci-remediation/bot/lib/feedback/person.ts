@@ -46,6 +46,7 @@ export async function findSlackUser(
   if (known !== undefined || !settings.lookupByEmail) {
     return known;
   }
+
   for (const email of new Set(await person.emails())) {
     const id = NOREPLY_EMAIL.test(email) ? undefined : await lookupEmail(slack, email);
     if (id !== undefined) {
@@ -78,14 +79,17 @@ export async function findSlackUserInReply(
   const text = reply.slice(0, MAX_REPLY_CHARS);
   const ids = new Set(text.match(MEMBER_ID) ?? []);
   const emails = new Set(text.match(EMAIL) ?? []);
+
   const [id] = ids;
   if (id !== undefined) {
     return ids.size === 1 ? lookupMember(slack, id) : undefined;
   }
+
   const [email] = emails;
   if (email !== undefined) {
     return emails.size === 1 ? lookupEmail(slack, email) : undefined;
   }
+
   return lookupName(slack, namesInReply(text));
 }
 
@@ -113,8 +117,10 @@ async function lookupName(
   if (names.size === 0) {
     return undefined;
   }
+
   const matches = new Set<string>();
   let cursor: string | undefined;
+
   for (let page = 0; page < MAX_MEMBER_PAGES; page += 1) {
     const listed = await slack.users.list({ limit: MEMBERS_PER_PAGE, cursor });
     for (const user of listed.members ?? []) {
@@ -124,12 +130,14 @@ async function lookupName(
         matches.add(id);
       }
     }
+
     cursor = listed.response_metadata?.next_cursor;
     if (!cursor) {
       const [match] = matches;
       return matches.size === 1 ? match : undefined;
     }
   }
+
   // Part of the workspace was not read, so a match might not be the only one.
   return undefined;
 }

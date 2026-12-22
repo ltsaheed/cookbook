@@ -25,15 +25,18 @@ export function readAgentVersion(projectDir: string): Promise<string> {
 async function computeVersion(projectDir: string): Promise<string> {
   const manifest = await readFile(join(projectDir, "package.json"), "utf8");
   const { version } = packageSchema.parse(JSON.parse(manifest));
+
   const botDir = join(projectDir, "bot");
   const entries = await readdir(botDir, { recursive: true, withFileTypes: true });
   const paths = entries
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
+
   const hash = createHash("sha256");
   for (const path of paths) {
     hash.update(`${relative(botDir, path)}\0`).update(await readFile(path)).update("\0");
   }
+
   return `${version}+${hash.digest("hex").slice(0, HASH_CHARS)}`;
 }

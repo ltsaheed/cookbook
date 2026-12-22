@@ -28,6 +28,7 @@ export default slackChannel({
     if (slackUserId === undefined || message.author?.isBot === true) {
       return null;
     }
+
     const isExport = message.text.trim().toLowerCase() === EXPORT_COMMAND;
     if (isExport && agentConfig.feedback.exportUserIds.includes(slackUserId)) {
       const records = await readFeedback((page) => ctx.artifacts.page(page));
@@ -40,6 +41,7 @@ export default slackChannel({
       });
       return null;
     }
+
     await openFeedback(ctx).replyReceived({
       channelId: message.channelId,
       threadTs: message.threadTs,

@@ -80,10 +80,12 @@ export function askMessage(
       elements: scoreButtons(first, last),
     });
   }
+
   const status = answerStatus(answer);
   if (status !== undefined) {
     blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: status }] });
   }
+
   return { text, blocks };
 }
 
