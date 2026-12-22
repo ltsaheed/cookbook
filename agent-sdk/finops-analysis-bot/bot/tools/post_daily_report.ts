@@ -5,6 +5,7 @@ import * as z from "zod/v4";
 import { loadConfig } from "../lib/config.js";
 import { buildDailyArtifacts } from "../lib/pipeline.js";
 import { postReportToSlack } from "../lib/slack.js";
+import { theme } from "../lib/theme.js";
 import { toolEnv } from "../lib/tool-env.js";
 
 const inputSchema = z.object({
@@ -54,8 +55,8 @@ export default defineTool({
     await postReportToSlack({
       token: config.slackBotToken,
       channel: config.slackChannel,
-      filename: `cursor-finops-${reportDate}.pdf`,
-      title: `Cursor FinOps daily ${reportDate}`,
+      filename: `${theme.fileStem}-${reportDate}.pdf`,
+      title: `${theme.documentTitle} ${reportDate}`,
       pdf: artifacts.pdf,
       comment: artifacts.highlights,
     });

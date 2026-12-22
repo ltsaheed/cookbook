@@ -4,6 +4,7 @@ import path from "node:path";
 import { formatUsd } from "./money.js";
 import type { DailyReport } from "./metrics.js";
 import { projectRoot } from "./paths.js";
+import { businessLabel } from "./theme.js";
 
 export const highlightKeys = [
   "report_date",
@@ -40,7 +41,7 @@ export function highlightValues(report: DailyReport): Record<HighlightKey, strin
   const topTeam = report.byTeam[0];
   return {
     report_date: report.reportDate,
-    business_id: report.businessId,
+    business_id: businessLabel(report.businessId),
     turn_count: String(report.turnCount),
     session_count: String(report.sessionCount),
     turn_spend: formatUsd(report.turnSpendCents),

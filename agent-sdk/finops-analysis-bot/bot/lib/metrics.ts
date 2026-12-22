@@ -86,6 +86,17 @@ export function sumBy(rows: readonly { key: string; cents: number }[]): MoneyRow
   return [...map.values()].sort(bySpendThenKey);
 }
 
+/** A join that fans out returns a row twice. Charting it would double its cost. */
+function assertUnique(ids: readonly string[], column: string): void {
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (seen.has(id)) {
+      throw new Error(`Duplicate ${column} ${id}. Each row must appear once in the report day.`);
+    }
+    seen.add(id);
+  }
+}
+
 function highest(rows: readonly RankedId[]): RankedId | null {
   const sorted = [...rows].sort(
     (left, right) => right.cents - left.cents || compareKey(left.id, right.id),
@@ -104,6 +115,14 @@ export function computeReport(input: {
 }): DailyReport {
   const turns = [...input.turns];
   const sessions = [...input.sessions];
+  assertUnique(
+    turns.map((row) => row.turn_id),
+    "turn_id",
+  );
+  assertUnique(
+    sessions.map((row) => row.session_id),
+    "session_id",
+  );
   const turnSpendCents = turns.reduce((sum, row) => sum + row.cents, 0);
   const sessionSpendCents = sessions.reduce((sum, row) => sum + row.cents, 0);
   const failureTurns = turns.filter((row) => row.outcome === "failure");
