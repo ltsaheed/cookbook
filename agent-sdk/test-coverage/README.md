@@ -105,7 +105,7 @@ Or run `/queue/run` in the playground.
 | Channel | `github` | Provide the read-only GitHub connection. Pull request events are ignored. |
 | Hook | `memory` | Journal each turn, so later runs can avoid proposing the same area twice. |
 
-## Safety notes
+## Safety
 
 Enforced by code and configuration:
 
