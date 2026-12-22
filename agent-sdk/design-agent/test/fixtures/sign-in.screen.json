@@ -1,0 +1,83 @@
+{
+  "name": "Sign in",
+  "width": 1440,
+  "minHeight": 900,
+  "background": "color/surface/page",
+  "padding": "space/xl",
+  "align": "center",
+  "distribute": "center",
+  "nodes": [
+    {
+      "id": "card",
+      "parent": "root",
+      "kind": "frame",
+      "direction": "column",
+      "width": 420,
+      "gap": "space/lg",
+      "padding": "space/xl",
+      "radius": "radius/lg",
+      "fill": "color/surface/card",
+      "border": "color/border/default"
+    },
+    {
+      "id": "intro",
+      "parent": "card",
+      "kind": "frame",
+      "direction": "column",
+      "gap": "space/sm"
+    },
+    {
+      "id": "title",
+      "parent": "intro",
+      "kind": "text",
+      "text": "Sign in",
+      "style": "Heading/Large",
+      "color": "color/text/default"
+    },
+    {
+      "id": "help",
+      "parent": "intro",
+      "kind": "text",
+      "text": "Use the email address you signed up with to see your orders and saved items.",
+      "style": "Body/Default",
+      "color": "color/text/muted"
+    },
+    {
+      "id": "email",
+      "parent": "card",
+      "kind": "component",
+      "component": "Text field",
+      "properties": { "Label": "Email", "Placeholder": "you@example.com" },
+      "width": "fill"
+    },
+    {
+      "id": "password",
+      "parent": "card",
+      "kind": "component",
+      "component": "Text field",
+      "properties": { "Label": "Password", "Placeholder": "Your password" },
+      "width": "fill"
+    },
+    {
+      "id": "actions",
+      "parent": "card",
+      "kind": "frame",
+      "direction": "row",
+      "gap": "space/md"
+    },
+    {
+      "id": "submit",
+      "parent": "actions",
+      "kind": "component",
+      "component": "Button",
+      "properties": { "Label": "Sign in", "Variant": "Primary" }
+    },
+    {
+      "id": "create-account",
+      "parent": "actions",
+      "kind": "component",
+      "component": "Button",
+      "properties": { "Label": "Create account", "Variant": "Secondary" }
+    }
+  ]
+}

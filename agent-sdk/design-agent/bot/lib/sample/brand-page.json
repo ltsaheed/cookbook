@@ -1,0 +1,466 @@
+{
+  "page": {
+    "id": "0:1",
+    "name": "Brand"
+  },
+  "collections": [
+    {
+      "id": "VariableCollectionId:1:2",
+      "name": "Theme",
+      "defaultModeId": "1:0",
+      "modes": [
+        {
+          "id": "1:0",
+          "name": "Light"
+        },
+        {
+          "id": "1:1",
+          "name": "Dark"
+        }
+      ]
+    },
+    {
+      "id": "VariableCollectionId:1:11",
+      "name": "Scale",
+      "defaultModeId": "1:2",
+      "modes": [
+        {
+          "id": "1:2",
+          "name": "Base"
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "kind": "variable",
+      "id": "VariableID:1:3",
+      "key": "fb87f7e0bab1f3556c4836a3e33352a4daa6a2da",
+      "name": "color/surface/page",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "FRAME_FILL",
+        "SHAPE_FILL"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "r": 0.9686274528503418,
+          "g": 0.9607843160629272,
+          "b": 0.9411764740943909,
+          "a": 1
+        },
+        "1:1": {
+          "r": 0.062745101749897,
+          "g": 0.10196078568696976,
+          "b": 0.10980392247438431,
+          "a": 1
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:4",
+      "key": "770f9dd7e79aa28d7f697452eb83eac62a7b2a4e",
+      "name": "color/surface/card",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "FRAME_FILL",
+        "SHAPE_FILL"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "r": 1,
+          "g": 1,
+          "b": 1,
+          "a": 1
+        },
+        "1:1": {
+          "r": 0.0941176488995552,
+          "g": 0.14901961386203766,
+          "b": 0.16470588743686676,
+          "a": 1
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:5",
+      "key": "800f459c4f54204302baff178bf5e999deb699f6",
+      "name": "color/text/default",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "TEXT_FILL"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "r": 0.0784313753247261,
+          "g": 0.1568627506494522,
+          "b": 0.1764705926179886,
+          "a": 1
+        },
+        "1:1": {
+          "r": 0.9490196108818054,
+          "g": 0.9607843160629272,
+          "b": 0.95686274766922,
+          "a": 1
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:6",
+      "key": "b2f88f56c1c28984bb247c7f28a248a285c98329",
+      "name": "color/text/muted",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "TEXT_FILL"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "r": 0.32156863808631897,
+          "g": 0.4000000059604645,
+          "b": 0.41960784792900085,
+          "a": 1
+        },
+        "1:1": {
+          "r": 0.6627451181411743,
+          "g": 0.7215686440467834,
+          "b": 0.729411780834198,
+          "a": 1
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:7",
+      "key": "50221eba3f2f89fc1719c90f4d9af8d1ddac7ae4",
+      "name": "color/text/on-accent",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "TEXT_FILL"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "r": 1,
+          "g": 1,
+          "b": 1,
+          "a": 1
+        },
+        "1:1": {
+          "r": 1,
+          "g": 1,
+          "b": 1,
+          "a": 1
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:8",
+      "key": "b67ca51da36ee29f0426a1500ec92b1409ebb69a",
+      "name": "color/accent/default",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "FRAME_FILL",
+        "SHAPE_FILL"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "r": 0.04313725605607033,
+          "g": 0.4313725531101227,
+          "b": 0.4313725531101227,
+          "a": 1
+        },
+        "1:1": {
+          "r": 0.05882352963089943,
+          "g": 0.5411764979362488,
+          "b": 0.5411764979362488,
+          "a": 1
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:9",
+      "key": "7f952c9ee3b5ca5600e2069c3118e8e9868d6389",
+      "name": "color/border/default",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "STROKE_COLOR"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "r": 0.8352941274642944,
+          "g": 0.8549019694328308,
+          "b": 0.8392156958580017,
+          "a": 1
+        },
+        "1:1": {
+          "r": 0.1725490242242813,
+          "g": 0.24313725531101227,
+          "b": 0.25882354378700256,
+          "a": 1
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:10",
+      "key": "5379147d1989b4052857134e0e600797f4a53b18",
+      "name": "color/brand/primary",
+      "type": "COLOR",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:2",
+      "scopes": [
+        "FRAME_FILL",
+        "SHAPE_FILL"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:0": {
+          "type": "VARIABLE_ALIAS",
+          "id": "VariableID:1:8"
+        },
+        "1:1": {
+          "type": "VARIABLE_ALIAS",
+          "id": "VariableID:1:8"
+        }
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:12",
+      "key": "a796d1c9b8d3aeb70cde2c97c3c1a2395dcc0a38",
+      "name": "space/sm",
+      "type": "FLOAT",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:11",
+      "scopes": [
+        "GAP"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:2": 8
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:13",
+      "key": "531c07fcefb1d5af36ab20c4e828bed539dc7a55",
+      "name": "space/md",
+      "type": "FLOAT",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:11",
+      "scopes": [
+        "GAP"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:2": 16
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:14",
+      "key": "f2f44fd918a0fbe2159d2a897f0dc3baf693483d",
+      "name": "space/lg",
+      "type": "FLOAT",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:11",
+      "scopes": [
+        "GAP"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:2": 24
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:15",
+      "key": "92384c9ff7ae7892950a887da9840dc3959d7b5d",
+      "name": "space/xl",
+      "type": "FLOAT",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:11",
+      "scopes": [
+        "GAP"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:2": 40
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:16",
+      "key": "3a7070dad097e4f3f013714e0209328486b89045",
+      "name": "radius/sm",
+      "type": "FLOAT",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:11",
+      "scopes": [
+        "CORNER_RADIUS"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:2": 6
+      }
+    },
+    {
+      "kind": "variable",
+      "id": "VariableID:1:17",
+      "key": "a1a21638e7dfca17c2e1675730aba3193ea633b5",
+      "name": "radius/lg",
+      "type": "FLOAT",
+      "remote": false,
+      "collectionId": "VariableCollectionId:1:11",
+      "scopes": [
+        "CORNER_RADIUS"
+      ],
+      "webName": null,
+      "valuesByMode": {
+        "1:2": 16
+      }
+    },
+    {
+      "kind": "textStyle",
+      "id": "S:b5edae2c40bdfa57704ec96d97c07a2c091d0f4d,",
+      "key": "b5edae2c40bdfa57704ec96d97c07a2c091d0f4d",
+      "name": "Heading/Large",
+      "fontFamily": "Space Grotesk",
+      "fontStyle": "Bold",
+      "fontSize": 40,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 48
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": -1
+      }
+    },
+    {
+      "kind": "textStyle",
+      "id": "S:92b66a522283171f60467132aa5eac12c3a0cd9d,",
+      "key": "92b66a522283171f60467132aa5eac12c3a0cd9d",
+      "name": "Heading/Small",
+      "fontFamily": "Space Grotesk",
+      "fontStyle": "Bold",
+      "fontSize": 24,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 32
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      }
+    },
+    {
+      "kind": "textStyle",
+      "id": "S:3659cb7efcbe833becd05cb53d288430d76545a4,",
+      "key": "3659cb7efcbe833becd05cb53d288430d76545a4",
+      "name": "Body/Default",
+      "fontFamily": "Inter",
+      "fontStyle": "Regular",
+      "fontSize": 16,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 24
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      }
+    },
+    {
+      "kind": "textStyle",
+      "id": "S:04f8b7812a94e5a2265b31edc5d3b42f92b36a1d,",
+      "key": "04f8b7812a94e5a2265b31edc5d3b42f92b36a1d",
+      "name": "Label/Default",
+      "fontFamily": "Inter",
+      "fontStyle": "Semi Bold",
+      "fontSize": 14,
+      "lineHeight": {
+        "unit": "PIXELS",
+        "value": 20
+      },
+      "letterSpacing": {
+        "unit": "PERCENT",
+        "value": 0
+      }
+    },
+    {
+      "kind": "component",
+      "id": "1:26",
+      "key": "40e920502b728e16993f1d967e384c00e2cac51a",
+      "name": "Button",
+      "type": "COMPONENT_SET",
+      "description": "Main and secondary actions.",
+      "published": false,
+      "properties": [
+        {
+          "key": "Label#1:0",
+          "type": "TEXT",
+          "defaultValue": "Button",
+          "options": []
+        },
+        {
+          "key": "Variant",
+          "type": "VARIANT",
+          "defaultValue": "Primary",
+          "options": [
+            "Primary",
+            "Secondary"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "component",
+      "id": "1:27",
+      "key": "82621c4ceabf783216e75517dc2cf52274a32ae6",
+      "name": "Text field",
+      "type": "COMPONENT",
+      "description": "One line of typed input with a label.",
+      "published": false,
+      "properties": [
+        {
+          "key": "Label#1:3",
+          "type": "TEXT",
+          "defaultValue": "Label",
+          "options": []
+        },
+        {
+          "key": "Placeholder#1:4",
+          "type": "TEXT",
+          "defaultValue": "Placeholder",
+          "options": []
+        }
+      ]
+    }
+  ],
+  "next": null
+}
