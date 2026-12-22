@@ -22,18 +22,24 @@ describe("ticket-breakdown project", () => {
     const project = await loadProject(PROJECT_DIR, { strict: true });
     const { info } = project;
 
-    assert.deepEqual(info.tools, []);
+    assert.deepEqual(
+      info.tools.map((tool) => tool.name),
+      ["record_breakdown"],
+    );
     assert.deepEqual(
       info.skills.map((skill) => skill.name).sort(),
       ["estimation", "hierarchy", "rework", "slicing"],
     );
-    assert.deepEqual(info.hooks, []);
+    assert.deepEqual(info.hooks, ["ask-feedback"]);
     assert.deepEqual(
-      info.channels.map((channel) => channel.id),
-      ["http"],
+      info.channels.map((channel) => channel.id).sort(),
+      ["http", "slack"],
     );
     assert.deepEqual(info.subagents, []);
-    assert.deepEqual(info.schedules, []);
+    assert.deepEqual(
+      info.schedules.map((schedule) => schedule.name),
+      ["check-jira"],
+    );
     assert.deepEqual(
       info.connections.map((conn) => conn.name),
       ["tracker"],
