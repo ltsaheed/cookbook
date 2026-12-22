@@ -38,7 +38,7 @@ export default defineTool({
 ## Modules in `bot/lib/`
 
 - One responsibility per file, named after it: `parse-event.ts`, `redact.ts`. No `utils.ts`, `helpers.ts` or `common.ts`.
-- Split a file before it passes 500 lines.
+- Split a source file (`bot/` or `scripts/`) before it passes 500 lines; `evals/` and `test/` files are excluded from this limit.
 - Declare a type beside the code that owns it. Use `types.ts` only for types that several modules share and none owns.
 - No `index.ts` barrels and no `export *`. Import from the file that defines the name.
 - No circular imports. `bot/lib/` never imports from `bot/tools/` or `bot/channels/`.
