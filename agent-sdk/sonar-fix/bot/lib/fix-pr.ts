@@ -122,7 +122,9 @@ async function whoToAsk(
     return {
       login: merged.author.login,
       emailsFrom: merged.number,
-      headline: `The SonarQube fix agent opened ${opened} to follow up on your pull request ${source}.`,
+      headline:
+        `The SonarQube fix agent opened ${opened} ` +
+        `to follow up on your pull request ${source}.`,
     };
   } catch (error) {
     logFailure(deps, "feedback-author-failed", fix, error);
