@@ -1,0 +1,64 @@
+---
+description: Imports, order within a file, function style and formatting for TypeScript in agent-sdk templates
+globs: **/*.ts,**/*.tsx
+alwaysApply: false
+---
+
+# TypeScript syntax and layout
+
+## Imports
+
+All imports sit at the top of the module. No `import()` in a function body and no `import("x").T` in a type. The one exception is a circular dependency you cannot remove, with a comment that names it.
+
+Order them `node:` built-ins, then packages, then relative paths.
+
+```ts
+// Bad
+import { parseEvent } from "../lib/parse-event";
+import { HostKvApi } from "@grok/agent-sdk";
+import { readFile } from "fs/promises";
+
+// Good
+import { readFile } from "node:fs/promises";
+import type { HostKvApi } from "@grok/agent-sdk";
+import { z } from "zod";
+import { parseEvent } from "../lib/parse-event.js";
+```
+
+- Relative imports end in `.js`, which `NodeNext` resolution requires.
+- Import types with `import type`, or inline `type` when the same import also brings in values.
+- Import Zod as `import { z } from "zod"`.
+
+## Order within a file
+
+1. Imports
+2. Types and interfaces
+3. Constants and schemas, each `z.infer` type directly after its schema
+4. Exported functions and classes, or the default export
+5. Private helpers, in the order they are called
+
+## Functions
+
+- Use `function` declarations at module level. Use arrows for callbacks and inline handlers.
+- Return early on the failure case, so the main path stays unindented.
+- Pass one options object when a function needs more than three parameters.
+- Use `async`/`await`, not `.then()` chains.
+- `const` by default, `let` only when reassigned, never `var`.
+- No nested ternaries. Use `if` or a lookup table.
+- Assign optional properties directly. Do not spread a conditional empty object.
+
+```ts
+// Bad
+send({ message, ...(title === undefined ? {} : { title }) });
+
+// Good
+send({ message, title });
+```
+
+## Formatting
+
+No formatter is configured, so match this by hand: two-space indent, double quotes, semicolons, trailing commas in multi-line lists, and braces on every `if` and loop body. Wrap code at 100 columns. Long string literals and URLs may run over.
+
+## Comments
+
+Comment only what the code cannot say: a constraint, a trade-off or an external quirk. Use `/** */` for exported names that need explaining and `//` elsewhere. No commented-out code.
