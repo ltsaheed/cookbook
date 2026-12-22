@@ -1,0 +1,9 @@
+FinOps daily · 2026-11-28 UTC · cursor
+Turns 0 · sessions 0
+Turn spend $0.00 · avg turn $0.0000 · avg session $0.0000
+Highest turn none $0.00 (none)
+Highest session none $0.00
+Turn failures $0.00 (0.0% of turn spend)
+Top team none $0.00
+In-progress to failure $0.00 across 0 tickets
+PDF attached.

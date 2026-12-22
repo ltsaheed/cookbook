@@ -179,7 +179,7 @@ test("README Slack message matches the template, the sample, and highlightKeys",
   const slack = section("Slack message");
   const blocks = fenced(slack);
   assert.equal(blocks[0], read("templates/slack-highlights.txt").trim());
-  assert.equal(blocks[1], read("examples/finops-highlights.txt").trim());
+  assert.equal(blocks[1], read("examples/standard-day/highlights.txt").trim());
   assert.deepEqual(
     tableRows(slack).map((row) => row[0]),
     [...highlightKeys],

@@ -9,7 +9,8 @@
   "scripts": {
     "check": "tsc --noEmit",
     "test": "node --import tsx --test tests/*.test.ts",
-    "report:sample": "node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples --png",
+    "report:sample": "node --import tsx scripts/run-report.ts --date 2026-11-29 --out examples/standard-day --png",
+    "report:examples": "node --import tsx scripts/render-examples.ts",
     "dev": "agent-sdk dev",
     "validate": "agent-sdk validate --dir ."
   },

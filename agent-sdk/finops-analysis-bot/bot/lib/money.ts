@@ -30,7 +30,7 @@ export function formatUsd(cents: number): string {
   const absolute = Math.abs(cents);
   const dollars = Math.floor(absolute / 100);
   const rest = absolute % 100;
-  return `${sign}$${dollars}.${String(rest).padStart(2, "0")}`;
+  return `${sign}$${formatCount(dollars)}.${String(rest).padStart(2, "0")}`;
 }
 
 /** Four decimal places. Half up. Count zero prints $0.0000. */
@@ -49,7 +49,7 @@ export function formatAverageUsd(totalCents: number, count: number): string {
   const rounded = remainder * 2 >= count ? quotient + 1 : quotient;
   const dollars = Math.floor(rounded / 10000);
   const fraction = rounded % 10000;
-  return `${sign}$${dollars}.${String(fraction).padStart(4, "0")}`;
+  return `${sign}$${formatCount(dollars)}.${String(fraction).padStart(4, "0")}`;
 }
 
 /** One decimal percent. Half up. Whole zero prints 0.0%. */

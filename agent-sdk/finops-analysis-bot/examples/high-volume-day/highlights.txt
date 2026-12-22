@@ -1,0 +1,9 @@
+FinOps daily · 2026-11-27 UTC · cursor
+Turns 48 · sessions 16
+Turn spend $1,527.78 · avg turn $31.8288 · avg session $95.4863
+Highest turn turn_1012 $75.72 (claude-opus-5.5)
+Highest session ses_1003 $273.65
+Turn failures $354.75 (23.2% of turn spend)
+Top team agents $677.79
+In-progress to failure $938.69 across 7 tickets
+PDF attached.

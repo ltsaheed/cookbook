@@ -11,6 +11,7 @@ import { runQueryScript } from "./run-script.js";
 export type ReportArtifacts = {
   report: DailyReport;
   pdf: Buffer;
+  pageCount: number;
   highlights: string;
   pdfSha256: string;
 };
@@ -50,6 +51,7 @@ export async function buildDailyArtifacts(
   return {
     report,
     pdf: rendered.pdf,
+    pageCount: rendered.pageCount,
     highlights,
     pdfSha256: sha256(rendered.pdf),
   };
