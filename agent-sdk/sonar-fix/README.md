@@ -93,9 +93,9 @@ Review pull requests from this agent like any other change, and keep branch prot
 
 ## Telemetry (OTLP)
 
-Telemetry works automatically once you point it at an OpenTelemetry endpoint. The Agent SDK sends traces (how each run unfolds) and token/cost metrics to any OpenTelemetry-compatible collector as soon as `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and stays off entirely when that variable is unset. The exported data is primarily for downstream analysis and observability — for example, tracking usage and cost in Grafana — and for feeding other agents that consume it, such as the FinOps analysis agent.
+Telemetry works automatically once you point it at an OpenTelemetry endpoint. The Agent SDK sends traces (how each run unfolds) and token-usage metrics to any OpenTelemetry-compatible collector as soon as `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and stays off entirely when that variable is unset. There is no cost metric — cost is estimated downstream from token usage. Logs are only exported when `OTEL_LOGS_EXPORTER=otlp` is also set. The exported data is primarily for downstream analysis and observability — for example, tracking usage in Grafana — and for feeding other agents that consume it, such as the FinOps analysis agent.
 
-Agent SDK exports OpenTelemetry traces, metrics, and logs over OTLP when standard `OTEL_*` environment variables are configured (see `.env.example`). When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, export stays off.
+With `OTEL_EXPORTER_OTLP_ENDPOINT` set (see `.env.example`), traces and token-usage metrics export over OTLP; logs export only with `OTEL_LOGS_EXPORTER=otlp` as well. When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, export stays off.
 
 For local runs:
 
@@ -111,7 +111,7 @@ For hosted deployments (`npx agent-sdk deploy`):
 2. Set the declared secrets (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`) with `npx agent-sdk secret set <slug> <NAME>`. Header values must be URL-encoded.
 3. For backends that require cumulative metrics (such as Grafana Cloud), also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`.
 
-The GitHub channel tags each accepted workflow run with `sonar.repo`, `sonar.branch`, `sonar.build_id`, and `sonar.conclusion` on traces and logs, and `sonar.conclusion` on metrics.
+The GitHub channel sets trace and log attributes (`sonar.repo`, `sonar.branch`, `sonar.build_id`, `sonar.conclusion`) and a metric attribute (`sonar.conclusion`) for each accepted workflow run; logs are exported only when `OTEL_LOGS_EXPORTER=otlp` is set.
 
 ## Evals
 
