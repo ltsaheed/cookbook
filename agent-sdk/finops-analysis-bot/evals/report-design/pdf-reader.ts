@@ -16,7 +16,7 @@ export type PdfRect = {
 
 export type PdfPage = {
   rects: PdfRect[];
-  /** Filled shapes that are not rectangles. The logo outlines are the only ones the report draws. */
+  /** Filled shapes that are not rectangles. The report draws none, so any is a logo or other artwork. */
   outlines: number;
   /** Text runs in draw order. A wrapped paragraph is one run per line. */
   text: string[];

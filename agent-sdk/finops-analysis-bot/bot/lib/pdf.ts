@@ -2,7 +2,6 @@ import PDFDocument from "pdfkit";
 
 import type { DataSource } from "./config.js";
 import { longUtcDate, minuteLabel, reportInstant } from "./dates.js";
-import { drawLogo } from "./logo.js";
 import { formatCount, formatShare, formatUsd } from "./money.js";
 import type { DailyReport, MoneyRow } from "./metrics.js";
 import { businessLabel, sections, theme, type SectionId } from "./theme.js";
@@ -87,9 +86,9 @@ export type RenderedPdf = {
   lines: string[];
   pageCount: number;
   /**
-   * Every rectangle and string drawn, in draw order, apart from the logo
-   * outlines. Each is recorded where its draw call is made, so evals can
-   * check the design without parsing glyphs.
+   * Every rectangle and string drawn, in draw order. Each is recorded where
+   * its draw call is made, so evals can check the design without parsing
+   * glyphs.
    */
   marks: LayoutMark[];
 };
@@ -164,7 +163,7 @@ const moneyColumns = (keyLabel: string): Column[] => [
 /**
  * Renders `report` and nothing else. Page 1 is the cover with the day's
  * results; the sections follow in theme.ts order. Every page carries the
- * logo header and a numbered footer. The same report object always yields
+ * text header and a numbered footer. The same report object always yields
  * the same bytes.
  */
 export function renderPdf(report: DailyReport): Promise<RenderedPdf> {
@@ -305,13 +304,9 @@ function paragraph(state: State, value: string, color: string): void {
 }
 
 function drawPageHeader(state: State, onCover: boolean): void {
-  const { doc, report } = state;
+  const { report } = state;
   const section = state.section;
   state.section = "page";
-  drawLogo(doc, LEFT, theme.header.logoTop, theme.header.logoWidth, {
-    wordmark: onCover ? theme.color.white : theme.color.accent,
-    swoosh: onCover ? theme.color.coverMuted : theme.color.logoSwoosh,
-  });
   paint(state, theme.title, LEFT + 200, 25, {
     size: 8,
     font: theme.font.bold,
