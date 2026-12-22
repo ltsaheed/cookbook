@@ -83,7 +83,7 @@ export class FakeFeedback {
   }
 }
 
-function memoryKv(): Pick<HostKvApi, "get" | "put"> {
+export function memoryKv(): HostKvApi {
   const values = new Map<string, string>();
   return {
     async get(key) {
@@ -92,6 +92,9 @@ function memoryKv(): Pick<HostKvApi, "get" | "put"> {
     },
     async put(key, value) {
       values.set(key, JSON.stringify(value));
+    },
+    async delete(key) {
+      values.delete(key);
     },
   };
 }

@@ -38,6 +38,7 @@ Key design boundaries:
 2. **Scoped SonarQube Cloud MCP reads.** Sonar access is restricted to 5 read-only tools in `bot/mcp-connections/sonar.ts` (`list_organizations`, `search_my_sonarqube_projects`, `list_branches`, `search_sonar_issues_in_projects`, `show_rule`).
 3. **Merge-scoped remediation, not old debt.** The agent focuses on issues introduced by the merged commit within the configured severity floor and size cap, deduplicating against existing `cursor-sonar/*` PRs.
 4. **Isolated Cloud Agent execution.** Fixes and local verification run on a Cursor Cloud Agent VM (`autoCreatePR: false`) pinned to the analyzed commit SHA.
+5. **One fix per build.** Before starting, the agent saves the build ID and attempt number. If GitHub sends the same event again, no second fix starts. Re-running the build in GitHub Actions counts as a new attempt.
 
 ## Run the checks
 

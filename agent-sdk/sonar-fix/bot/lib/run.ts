@@ -30,6 +30,8 @@ export interface FixRun {
   defaultBranch: string | undefined;
   buildId: number;
   buildNumber: number | undefined;
+  /** GitHub keeps the build ID when someone re-runs a build, and raises this number. */
+  attempt: number;
   conclusion: string;
   sha: string;
   shortSha: string;
@@ -122,6 +124,7 @@ export function fixDecision(
     defaultBranch,
     buildId,
     buildNumber: numberField(run.run_number),
+    attempt: numberField(run.run_attempt) ?? 1,
     conclusion,
     sha,
     shortSha: sha.slice(0, 8),
