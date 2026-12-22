@@ -1,28 +1,90 @@
-# Ticket builder
+# Ticket builder agent
 
-Picks up a Linear issue the moment a person labels it with `cursor-build`, checks that it is ready to build, claims it, and replies with an implementation brief: the plan, the files likely to change, how the work will be verified, the repository, and the base branch.
+An [Agent SDK](https://cursor.com/docs/agent-sdk) agent that picks up a Linear issue the moment a person labels it with `cursor-build`, checks that it is ready to build, claims it, and replies with an **implementation brief**: the plan, the files likely to change, how the work will be verified, the repository, and the base branch.
 
-It records its progress on the ticket with comments and labels:
+It never changes an issue's status or assignee. This version does not write code or open pull requests.
 
-- `cursor-build-in-progress` while it works on the ticket
-- `cursor-build-done` once a pull request is recorded
-- `cursor-build` removed or restored when it sends a ticket back
+Everything lives in one standalone agent project:
 
-It never changes a ticket's status or assignee. This version does not write code or open pull requests.
+- [`bot`](bot) holds the agent definition, instructions, Linear webhook and queue channels, a read-only Linear connection for the model, a separate write connection for host code, 3 build tools, and 2 skills.
+- [`test`](test) holds fast offline unit tests against an in-memory Linear.
 
-By default, this agent only builds issues in the Linear team with the key `ACME`. Replace `ACME` in `bot/instructions.md` with your team key, the part before the number in `ACME-42`, before deploying.
+> **Status.** Checked offline via type checks, unit tests, and `agent-sdk validate`. Nothing here has been deployed or run against a live Linear workspace. Try it on one test issue before you connect the webhook.
 
-## Setup
+## How it works
 
-1. Install dependencies:
+```mermaid
+flowchart TD
+  W[Linear webhook: issue created or updated] --> S{Signed and recent?}
+  S -- no --> X[No run starts]
+  S -- yes --> L{Was cursor-build just added?}
+  L -- no --> X
+  L -- yes --> I[Read the live issue]
+  Q[Queue route or playground: issue key] --> I
+  I --> E{In team ACME, labeled, not in progress or done?}
+  E -- no --> Z[Stop without writing]
+  E -- yes --> T{Technical spec is specific enough?}
+  T -- no --> D[abort_build drop: comment what is missing, remove cursor-build]
+  T -- yes --> P{Pull request already linked?}
+  P -- yes --> R[record_build: comment and link, label cursor-build-done]
+  P -- no --> C[claim_build: label cursor-build-in-progress]
+  C -- refused --> Z
+  C -- claimed --> B[Write the implementation brief]
+  B -- blocker --> A[abort_build restore: comment, put cursor-build back]
+  B -- ready --> O[Reply with the brief]
+```
 
-   ```bash
-   pnpm install
-   ```
+The labels on the issue show where it stands:
 
-2. Connect Linear in Cursor, with permission to read, comment on, and edit issues in your team.
-3. In Linear, create the labels `cursor-build`, `cursor-build-in-progress`, and `cursor-build-done`. Don't put them in a label group.
-4. Sign this machine in to Cursor and start the agent:
+- `cursor-build-in-progress`: the agent claimed the issue. The label stays after the brief, because this version has no pull request to record.
+- `cursor-build-done`: a pull request is recorded.
+- `cursor-build` removed: the technical specification needs work. Fix it, then add the label again.
+- `cursor-build` put back: the agent hit a blocker after claiming. The comment says what is missing.
+
+Three design boundaries carry the architecture:
+
+1. **The live issue decides, not the payload.** A delivery only names the issue. The agent reads it again, and `claim_build` checks its labels in code before claiming.
+2. **The model reads; host code writes.** The model gets Linear read tools and three build tools. Those tools own every comment, label change, and link.
+3. **Repeated calls don't repeat comments.** Each comment that `record_build` or `abort_build` posts carries a marker, and the tool skips a comment whose marker is already on the issue.
+
+## Run the checks
+
+Requires Node 22.13+ and pnpm 10.
+
+```bash
+cd agent-sdk/ticket-builder
+pnpm install
+pnpm check        # typecheck, unit tests, agent-sdk validate
+pnpm run info     # discovered tools, skills, connections, channels, and hosting config
+```
+
+None of these calls Linear or a model.
+
+## Configure the agent
+
+Copy `agent-sdk/ticket-builder/`, then replace `ACME` in `bot/instructions.md` with your Linear team key, the part before the number in `ACME-42`. By default the agent only builds issues in `ACME`.
+
+| Setting | Default | Where to change it |
+| --- | --- | --- |
+| Team key | `ACME` | `bot/instructions.md` |
+| Label prefix | `cursor-build` | `labelPrefix` in `bot/lib/config.ts`, and every label name in `bot/instructions.md` |
+| Technical spec gate | `on` | `bot/instructions.md`. `off` skips the check. |
+| Size cap | `medium` (12 files, 400 lines) | `bot/skills/implementation.md`. Also `small` or `large`. |
+| Base branch | `default` (the repository's default branch) | `bot/skills/implementation.md`. `active` picks the branch most recent pull requests merged into. |
+
+`bot/lib/config.ts` also lists the last three settings, but only `labelPrefix` is read by code. The agent follows the values written in the instructions and skills, so keep both in step.
+
+To change what the agent does, edit:
+
+- `bot/instructions.md`: the procedure and reply format
+- `bot/skills/tech-spec.md`: what counts as a technical specification
+- `bot/skills/implementation.md`: playbooks, standards, and the brief
+
+## Try it locally
+
+1. Connect Linear in Cursor, with permission to read, comment on, and edit issues in your team.
+2. In Linear, create the labels `cursor-build`, `cursor-build-in-progress`, and `cursor-build-done`. Don't put them in a label group.
+3. Sign this machine in to Cursor and start the agent:
 
    ```bash
    npx agent-sdk login
@@ -31,7 +93,9 @@ By default, this agent only builds issues in the Linear team with the key `ACME`
 
    Instead of signing in, you can set `CURSOR_API_KEY`.
 
-5. Open the playground that `pnpm dev` prints and paste the key of an issue that has the `cursor-build` label.
+4. Open the playground that `pnpm dev` prints and paste the key of an issue that has the `cursor-build` label.
+
+> Local runs use your own Linear connection and make real comments and label changes. Use a test issue.
 
 ## Trigger it from Linear
 
@@ -61,6 +125,20 @@ POST /<slug>/v1/channels/queue/issue
 ```
 
 That route uses the agent's alias token, which `npx agent-sdk deploy` prints the first time you deploy. Save it.
+
+## Tools, skills, and connections
+
+| Contribution | Name | Role |
+| --- | --- | --- |
+| Tool | `claim_build` | Add `cursor-build-in-progress` and remove `cursor-build`. |
+| Tool | `record_build` | Comment with a pull request, link it on the issue, and move the label to `cursor-build-done`. |
+| Tool | `abort_build` | Send the issue back with a comment. `drop` removes `cursor-build` before a claim; `restore` puts it back after one. |
+| Skill | `tech-spec` | Judge whether the description is specific enough to build. |
+| Skill | `implementation` | Pick the playbook, write the brief, and choose the base branch and size. |
+| Connection | `tracker` | Linear read tools the model can call: `get_issue`, `list_comments`, `get_document`. |
+| Connection | `writes` | Linear write tools only host code can call: `save_comment`, `save_issue`. |
+| Channel | `webhook` | Signed Linear issue webhook. |
+| Channel | `queue` | Start a run for an existing issue by key. |
 
 ## Permissions
 
@@ -96,23 +174,40 @@ For hosted deployments (`npx agent-sdk deploy`):
 
 The build tools (`claim_build`, `record_build`, `abort_build`) tag each turn with `ticket.key` and `ticket.action` on traces and logs, and `ticket.action` on metrics.
 
-## Hosting
+## Deploy
 
 `npx agent-sdk deploy` runs the agent on Cursor hosting with the deploying account's Linear connection. You don't need to run your own server.
 
+1. Replace `ACME` in `bot/instructions.md`, connect Linear in Cursor, and create the three labels.
+2. Validate and deploy:
+
+   ```bash
+   pnpm check
+   npx agent-sdk deploy --dir .
+   ```
+
+3. Save the alias token that the first deploy prints. The queue route needs it.
+4. [Create the Linear webhook](#trigger-it-from-linear) and set `LINEAR_WEBHOOK_SECRET`.
+5. Optional: turn on [telemetry](#telemetry-otlp).
+
 Pull requests, once this agent opens them, are GitHub pull requests. Other source hosts are not supported yet.
 
-## Files to edit
+## Layout
 
-- `bot/instructions.md`: the procedure, team key (`ACME`), and reply format
-- `bot/skills/tech-spec.md`: what counts as a technical specification
-- `bot/skills/implementation.md`: playbook, standards, brief, base branch, and size cap
-- `bot/lib/config.ts`: label prefix (`cursor-build`), size cap (`medium`), base branch (`default`), and technical spec gate (`on`)
-
-## Checks
-
-```bash
-pnpm check
+```text
+agent-sdk/ticket-builder/
+├── bot/
+│   ├── agent.ts, instructions.md
+│   ├── channels/          webhook.ts, queue.ts
+│   ├── mcp-connections/   tracker.ts (Linear reads, visible to the model)
+│   ├── host-connections/  writes.ts (Linear writes, host code only)
+│   ├── tools/             claim_build, record_build, abort_build
+│   ├── skills/            tech-spec, implementation
+│   └── lib/               config, parse-event, actuate, tracker, types
+├── test/                  ticket-builder.test.ts (offline unit tests)
+├── .env.example           webhook secret and OTLP variables
+├── .gitignore
+├── README.md
+├── package.json, pnpm-lock.yaml
+└── tsconfig.json
 ```
-
-Runs `pnpm typecheck`, `pnpm test`, and `pnpm validate`.
