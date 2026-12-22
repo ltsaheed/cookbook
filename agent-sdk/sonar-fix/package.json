@@ -16,10 +16,12 @@
     "eval:list": "agent-sdk eval --dir . --list",
     "eval:smoke": "agent-sdk eval --dir . --tag smoke",
     "dev": "agent-sdk dev --dir .",
+    "feedback:export": "node --import tsx scripts/export-feedback.ts",
     "check": "pnpm typecheck && pnpm test && pnpm validate"
   },
   "dependencies": {
-    "@grok/agent-sdk": "0.7.4"
+    "@grok/agent-sdk": "0.7.4",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
