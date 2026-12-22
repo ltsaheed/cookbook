@@ -8,3 +8,4 @@ dist
 !.env.example
 .agent-serve
 memory
+feedback*.jsonl

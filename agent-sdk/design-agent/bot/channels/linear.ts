@@ -1,7 +1,10 @@
 import { defineChannel, hmacSignatureAuth, POST } from "@grok/agent-sdk/channels";
 import { z } from "zod";
 import { designConfig } from "../lib/config.js";
+import { saveLabeller } from "../lib/design-requests.js";
+import { openFeedback } from "../lib/feedback-setup.js";
 import { formatDesignPrompt, parseLinearWebhook } from "../lib/linear-webhook.js";
+import { isOwnComment } from "../lib/update-ticket.js";
 
 export default defineChannel({
   auth: [hmacSignatureAuth({ header: "linear-signature", secret: "LINEAR_WEBHOOK_SECRET" })],
@@ -20,6 +23,14 @@ export default defineChannel({
           return new Response(null, { status: parsed.reason === "stale" ? 401 : 200 });
         }
 
+        if (parsed.kind === "comment") {
+          if (!isOwnComment(parsed.comment.body)) {
+            await openFeedback(route).ticketComment(parsed.comment);
+          }
+          return new Response(null, { status: 200 });
+        }
+
+        await saveLabeller(route.host.kv, parsed.issueKey, parsed.labelledBy);
         route.waitUntil(
           route.send(formatDesignPrompt(parsed.issueKey), {
             continuationToken: parsed.issueKey,

@@ -13,6 +13,7 @@ export type BuildResult =
       status: "drawn" | "already_drawn";
       simulated: boolean;
       name: string;
+      version: number;
       url: string;
       baselineHash: string;
       unlinked: string[];
@@ -25,6 +26,7 @@ export type BuildResult =
 
 const screenRecordSchema = z.object({
   name: z.string(),
+  version: z.number().int(),
   url: z.string(),
   tokens: z.array(z.object({ name: z.string(), code: z.string() })),
   textStyles: z.array(z.string()),
@@ -89,6 +91,7 @@ export async function buildScreen(
   const url = figmaNodeUrl(screensFile.fileKey, drawn.data.nodeId);
   const record: ScreenRecord = {
     name: drawn.data.name,
+    version: drawn.data.version,
     url,
     tokens: tokens.map((token) => ({
       name: token.name,
@@ -102,6 +105,7 @@ export async function buildScreen(
     status: drawn.data.created ? "drawn" : "already_drawn",
     simulated: deps.figma.simulated,
     name: drawn.data.name,
+    version: drawn.data.version,
     url,
     baselineHash: baseline.manifest.hash,
     unlinked: drawn.data.unlinked,

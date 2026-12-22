@@ -1,7 +1,15 @@
 import type { HostMcpCallResult, HostMcpRegistry } from "@grok/agent-sdk";
 import { z } from "zod";
 
-export type Ticket = { issueKey: string; title: string; description: string; labels: string[] };
+export type Ticket = {
+  issueKey: string;
+  title: string;
+  description: string;
+  labels: string[];
+  url: string | null;
+  /** Linear user ID of whoever created the issue. */
+  creatorId: string | null;
+};
 
 export type LabelEdit = { add: string[]; remove: string[] };
 
@@ -10,6 +18,7 @@ export interface ILinearClient {
   readComments(issueKey: string): Promise<string[]>;
   comment(issueKey: string, body: string): Promise<void>;
   editLabels(issueKey: string, edit: LabelEdit): Promise<void>;
+  readUserEmail(userId: string): Promise<string | undefined>;
 }
 
 const CONNECTION = "linear";
@@ -29,7 +38,10 @@ const issueSchema = z.object({
   title: z.string(),
   description: z.string().nullish(),
   labels: labelsSchema.default([]),
+  url: z.string().nullish(),
+  createdById: z.string().nullish(),
 });
+const userSchema = z.object({ email: z.string().nullish() });
 const commentsSchema = z.object({
   comments: z.array(z.object({ body: z.string() })),
   hasNextPage: z.boolean().optional(),
@@ -57,6 +69,8 @@ export function hostLinearClient(mcp: HostMcpRegistry): ILinearClient {
         title: issue.title,
         description: issue.description ?? "",
         labels: issue.labels,
+        url: issue.url ?? null,
+        creatorId: issue.createdById ?? null,
       };
     },
     async readComments(issueKey) {
@@ -78,6 +92,10 @@ export function hostLinearClient(mcp: HostMcpRegistry): ILinearClient {
     },
     async editLabels(issueKey, edit) {
       await call("save_issue", { id: issueKey, addLabels: edit.add, removeLabels: edit.remove });
+    },
+    async readUserEmail(userId) {
+      const user = userSchema.parse(JSON.parse(await call("get_user", { query: userId })));
+      return user.email ?? undefined;
     },
   };
 }
