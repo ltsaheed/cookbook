@@ -12,7 +12,7 @@ A guided project hook setup for audit logging, sensitive prompt guards, and foll
 
 ## Cloud Agents
 
-### [Self-hosted Cloud Agents lab](cloud-agent)
+### [Self-hosted Cloud Agents lab](self-hosted-cloud-agent)
 
 Run Cursor Cloud Agent workers on customer-managed AWS infrastructure with examples for EC2 + Docker and ECS/Fargate.
 
@@ -26,7 +26,7 @@ The section layout and the rules for a new example are in [agent-sdk/CODING-STAN
 
 ### [FinOps analysis bot](agent-sdk/finops-analysis-bot)
 
-A scheduled reporter that reads one UTC day of Cursor agent turn and session runs, renders a deterministic PDF, and posts that PDF to Slack with a fixed highlights message. The sample day runs with no Supabase or Slack credentials.
+Shows a team what its Cursor agents cost. Every day it adds up the previous day's agent usage and posts a Slack thread: a short summary, then six charts covering spend by team, model, and type of work, failures, the daily trend, and tool calls. You can try it with sample data, without Supabase or Slack credentials.
 
 ## Software Factory
 

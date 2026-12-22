@@ -1,101 +1,121 @@
 # SonarQube fix agent
 
-An [Agent SDK](https://cursor.com/docs/agent-sdk) agent that watches GitHub Actions `workflow_run` completions on your repositories. When a build completes on the default branch, the agent finds the SonarQube Cloud issues that the merge introduced, fixes them in an isolated **Cursor Cloud Agent VM**, and opens one combined pull request for a person to review.
+SonarQube Cloud scans code for bugs, security problems, and code that is hard to maintain. After code is merged, this [Agent SDK](https://cursor.com/docs/agent-sdk) agent finds the SonarQube issues that the merge introduced, fixes them, and opens one pull request for a person to review.
 
-Everything lives in one standalone agent project:
+## Why it exists
 
-- [`bot`](bot) holds the agent definition, instructions, GitHub `workflow_run` channel, SonarQube Cloud MCP connection, and deterministic run/write-approval/telemetry helpers.
-- [`test`](test) holds fast offline unit tests covering config, repo matching, workflow-run filtering, write approval, tag detection, and OTLP telemetry attributes.
-- [`evals`](evals) holds the smoke eval suite for verifying no-build and no-issues behavior.
+SonarQube reports problems, but someone still has to fix them. After a merge the author has usually moved on, so new issues join a backlog that nobody owns, and they get harder to fix as people forget the code.
 
-**What it writes:** one branch per build, named `cursor-sonar/gha-build-<build id>-<commit>`, and one pull request from it into the branch that was built. Optionally a reviewer request for the merged change's author and a comment on the merged pull request. It never pushes to the target branch directly, never force-pushes, and never merges.
+This agent deals with them while the change is still fresh. It works only on issues related to the latest merge, so its pull requests stay small and don't turn into a clean-up of old code.
 
-Supported: SonarQube Cloud, GitHub Actions, and GitHub.
+## What it is used for
+
+- **Fixing new issues after each merge,** without anyone having to pick up a ticket.
+- **Keeping the backlog from growing,** while the team decides separately what to do about older issues.
+- **Giving the right person the review:** by default it asks the author of the merged change.
+
+It helps developers who would otherwise return to finished work, and the tech leads responsible for code quality.
+
+**What you get:** one pull request that lists each issue it fixed, each one it left alone, and the checks it ran. If nothing needs fixing, it opens nothing.
+
+**What it changes on GitHub:** it pushes one new branch per build, named `cursor-sonar/gha-build-<build id>-<commit>`, and opens one pull request into the default branch. It can also request a review and, if you turn it on, comment on the merged pull request. It is told never to push to your default branch, force-push, or merge.
+
+## When it runs
+
+When a GitHub Actions workflow finishes, whether it passed or failed, and the code it built is already on the repository's default branch.
+
+It does not run for pull request builds, merge queue builds, tags, forks, cancelled or skipped builds, or branches made by this and related automations.
+
+It supports SonarQube Cloud, GitHub Actions, and GitHub.
 
 ## How it works
 
 ```mermaid
 flowchart TD
-  E[workflow_run completed] --> D{Watched repo, non-PR event,<br/>not cancelled/skipped, not automation branch?}
+  E[GitHub Actions workflow finishes] --> D{Watched repo, not a pull request build,<br/>not cancelled or skipped, not an automation branch?}
   D -- no --> X[Ignore]
   D -- yes --> W{Default branch watched?}
   W -- no --> X
-  W -- yes --> A{Same-repo commit identical<br/>or behind default branch?}
+  W -- yes --> A{Same repo, and commit already<br/>on the default branch?}
   A -- no --> X
-  A -- yes --> T{Bare tag ref only?}
+  A -- yes --> T{Build of a tag?}
   T -- yes --> X
-  T -- no --> O[Record OTLP telemetry & launch Cloud Agent VM at head SHA]
-  O --> S[Read SonarQube Cloud issues via MCP & inspect merged PR]
-  S --> F{Related issues at/above<br/>severity floor?}
-  F -- no --> R0[Read-only summary; open nothing]
-  F -- yes --> P[Deduplicate, fix within size cap, verify locally]
-  P --> PR[Push cursor-sonar/* branch & open combined PR into target branch]
+  T -- no --> O[Start a cloud agent on that commit]
+  O --> S[Read the SonarQube issues and the merged pull request]
+  S --> F{Issues related to this merge,<br/>at or above the chosen severity?}
+  F -- no --> R0[Write a summary; open nothing]
+  F -- yes --> P[Check for an existing fix, make the changes, run the repo's checks]
+  P --> PR[Push a cursor-sonar/* branch and open one pull request]
 ```
 
-Key design boundaries:
+Four choices shape the design:
 
-1. **Host-side trigger & write-approval gates.** Before starting a Cloud Agent session, `bot/channels/github.ts` filters out `pull_request`, `pull_request_target`, and `merge_group` events, `gh-readonly-queue/*` branches, cancelled/skipped runs, automation branches (`cursor-sonar/`, `cursor/ci-fix/`, `cursor/build/`), forks, commits not yet on the default branch, and tag builds (a name that is both a tag and a branch counts as a branch build and does run).
-2. **Scoped SonarQube Cloud MCP reads.** Sonar access is restricted to 5 read-only tools in `bot/mcp-connections/sonar.ts` (`list_organizations`, `search_my_sonarqube_projects`, `list_branches`, `search_sonar_issues_in_projects`, `show_rule`).
-3. **Merge-scoped remediation, not old debt.** The agent focuses on issues introduced by the merged commit within the configured severity floor and size cap, deduplicating against existing `cursor-sonar/*` PRs.
-4. **Isolated Cloud Agent execution.** Fixes and local verification run on a Cursor Cloud Agent VM (`autoCreatePR: false`) pinned to the analyzed commit SHA.
+1. **Code decides whether to start.** `bot/channels/github.ts` filters out unsuitable builds before any model runs. If a tag and a branch share a name, the build counts as a branch build and does run.
+2. **SonarQube is read-only.** The agent gets five SonarQube tools, listed in `bot/mcp-connections/sonar.ts`, and none of them can change anything.
+3. **It fixes new issues, not old ones.** It stays within a severity level and a size limit, and checks for an existing `cursor-sonar/*` pull request first.
+4. **Fixes happen on a separate machine.** Each run uses a Cursor cloud agent: a temporary virtual machine with a checkout of the analyzed commit.
 
 ## Run the checks
 
-Requires Node 22.13+ and pnpm 10.
+You need Node 22.13 or newer and pnpm 10.
 
 ```bash
 cd agent-sdk/sonar-fix
 pnpm install
-pnpm check        # typecheck, unit tests, agent-sdk validate
-pnpm run info     # discovered connections, channels, and hosting config
-pnpm eval:list    # eval cases
+pnpm check        # check types, run tests, and confirm Agent SDK can load the project
+pnpm run info     # list the connections, channels, and hosting settings
+pnpm eval:list    # list the test conversations
 ```
 
-None of these calls GitHub, SonarQube Cloud, or a model.
+None of these contacts GitHub, SonarQube Cloud, or a model, so they need no credentials.
 
 ## Configure the agent
 
-By default, this agent watches `owner/repo`. Edit three files before deploying:
+Edit three files before you deploy:
 
-- **`bot/lib/repos.ts`** — replace `"owner/repo"` with your watched GitHub repository (or repositories under the same owner).
-- **`bot/lib/config.ts`** — severity floor, watched branches, size cap, and workflow flags.
-- **`bot/instructions.md`** — customize remediation rules, PR formatting, and guardrails.
+- **`bot/lib/repos.ts`**: replace `"owner/repo"` with the repositories to watch. They must all have the same GitHub owner.
+- **`bot/lib/config.ts`**: change the settings below.
+- **`bot/instructions.md`**: change how fixes are made and how pull requests are written.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `REPOS` | `["owner/repo"]` | Repositories watched on the GitHub channel (one owner). |
-| `SEVERITY_FLOOR` | `"major"` | Lowest Sonar severity to fix: `"blocker"`, `"critical"`, or `"major"`. |
-| `WATCHED_BRANCHES` | `["none"]` | Watched branches (`"none"` watches the repository's default branch). |
-| `SIZE_CAP` | `"large"` | Cap per fix: `"small"` (5 files / 150 lines), `"medium"` (10 / 250), or `"large"` (15 / 400). |
-| `SKIP_STALE_DEFAULT_BRANCH` | `true` | Skip default-branch builds when recent merges target another integration branch. |
-| `CHANGED_FILES_ONLY` | `false` | Restrict fixes strictly to files touched by the merged PR. |
-| `MATCH_PRIOR_PRS` | `true` | Mirror title, description, and commit style of recent merged PRs. |
-| `ALWAYS_DRAFT` | `false` | Always open the fix PR as a draft (also opened as draft when verification is incomplete). |
-| `LINK_WORK_ITEMS` | `true` | Reference the merged PR's issues as `Refs #<number>`. |
-| `REQUEST_AUTHOR_REVIEW` | `true` | Request review from the merged PR's author. |
-| `MERGED_PR_COMMENT` | `false` | Post a comment on the merged PR with the fix link and Sonar issue keys. |
+| `REPOS` | `["owner/repo"]` | Repositories to watch. Set in `bot/lib/repos.ts`. |
+| `SEVERITY_FLOOR` | `"major"` | The lowest severity to fix: `"blocker"`, `"critical"`, or `"major"`. |
+| `WATCHED_BRANCHES` | `["none"]` | Leave as `"none"` to watch the default branch. Only code on the default branch can start a fix, so a list that leaves it out turns the agent off. |
+| `SIZE_CAP` | `"large"` | The size to aim for: `"small"` (5 files, 150 lines), `"medium"` (10 files, 250 lines), or `"large"` (15 files, 400 lines). |
+| `SKIP_STALE_DEFAULT_BRANCH` | `true` | Do nothing if most recent pull requests merge into another branch, such as `develop`, instead of the default one. |
+| `CHANGED_FILES_ONLY` | `false` | Fix issues only in files that the merged pull request changed. |
+| `MATCH_PRIOR_PRS` | `true` | Copy the title, description, and commit style of recent pull requests. |
+| `ALWAYS_DRAFT` | `false` | Always open the pull request as a draft. When `false`, it is a draft only if the agent couldn't verify the fix. |
+| `LINK_WORK_ITEMS` | `true` | Mention the merged pull request's issues as `Refs #<number>`. |
+| `REQUEST_AUTHOR_REVIEW` | `true` | Ask the author of the merged pull request to review. |
+| `MERGED_PR_COMMENT` | `false` | Comment on the merged pull request with a link to the fix. |
 
 ## Safety
 
-Enforced by code and credentials:
+Enforced by code and permissions:
 
-- Sonar access is limited to the 5 read tools listed in `bot/mcp-connections/sonar.ts`. If your connection offers none of them, the turn fails.
-- A run starts only when the build ran on the repository itself (not a fork) and its commit is already on the default branch, identical to it or behind it. The channel code checks this before a run starts.
-- The GitHub connection has `contents-write` access to the watched repositories. Inside a run, that token can push branches, so a push from the checkout's `git` or `gh` is not technically limited to the fix branch.
+- The agent can use only the five read-only SonarQube tools in `bot/mcp-connections/sonar.ts`. If your connection offers none of them, the run fails.
+- A run starts only if the build came from the repository itself, not a fork, and its commit is already on the default branch.
 
-By instruction:
+Requested in the instructions, which the model could get wrong:
 
-- Push only the `cursor-sonar/...` fix branch, never push to the target or default branch, never force-push, and never merge.
+- Push only the `cursor-sonar/...` branch. Never push to the default branch, force-push, or merge.
 - Open at most one pull request per build and per commit.
-- Never add blanket `NOSONAR` markers, delete tests, or bypass CI or Sonar.
+- Never silence issues in bulk with `NOSONAR`, delete tests, or bypass CI or SonarQube.
 
-Review pull requests from this agent like any other change, and keep branch protection on the branches it targets.
+**Protect your default branch.** The agent has permission to write to the watched repositories (`contents-write`), and GitHub does not limit that permission to the fix branch. Keep branch protection on, and review its pull requests like any others.
 
 ## Telemetry (OTLP)
 
-Telemetry works automatically once you point it at an OpenTelemetry endpoint. The Agent SDK sends traces (how each run unfolds) and token-usage metrics to any OpenTelemetry-compatible collector as soon as `OTEL_EXPORTER_OTLP_ENDPOINT` is set, and stays off entirely when that variable is unset. There is no cost metric — cost is estimated downstream from token usage. Logs are only exported when `OTEL_LOGS_EXPORTER=otlp` is also set. The exported data is primarily for downstream analysis and observability — for example, tracking usage in Grafana — and for feeding other agents that consume it, such as the FinOps analysis agent.
+Telemetry shows you what the agent did and how many tokens it used. It is off by default. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the address of an OpenTelemetry collector, and Agent SDK sends it:
 
-With `OTEL_EXPORTER_OTLP_ENDPOINT` set (see `.env.example`), traces and token-usage metrics export over OTLP; logs export only with `OTEL_LOGS_EXPORTER=otlp` as well. When `OTEL_EXPORTER_OTLP_ENDPOINT` is unset, export stays off.
+- **traces:** a step-by-step timeline of each run
+- **metrics:** counts, such as tokens used
+
+You don't need to add code. There is no cost metric, so work out cost from the token counts. Logs are sent only if you also set `OTEL_LOGS_EXPORTER=otlp`.
+
+Teams use this data to debug runs and track usage in tools such as Grafana. If you store it in a database, it can also be a source for reports such as the [FinOps analysis bot](../finops-analysis-bot), which reads two database tables rather than OTLP directly.
 
 For local runs:
 
@@ -105,50 +125,53 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20$OTEL_TOKEN"
 export OTEL_SERVICE_NAME=sonar-fix-agent
 ```
 
-For hosted deployments (`npx agent-sdk deploy`):
+For a deployed agent:
 
-1. Add your collector hostname to `hosting.egressDomains` in `bot/agent.ts` (for example, `"otlp-gateway-prod-us-east-0.grafana.net"`).
-2. Set the declared secrets (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`) with `npx agent-sdk secret set <slug> <NAME>`. Header values must be URL-encoded.
-3. For backends that require cumulative metrics (such as Grafana Cloud), also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`.
+1. Add your collector's hostname to `hosting.egressDomains` in `bot/agent.ts`, for example `"otlp-gateway-prod-us-east-0.grafana.net"`. A deployed agent can only reach hosts on that list.
+2. Set `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and `OTEL_SERVICE_NAME` with `npx agent-sdk secret set <slug> <NAME>`. `<slug>` is the deployed agent's name. Header values must be URL-encoded.
+3. For Grafana Cloud or Prometheus, also set `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE=cumulative`.
+4. To send logs, add `OTEL_LOGS_EXPORTER` to `hosting.secretNames` in `bot/agent.ts` and set it to `otlp`.
 
-The GitHub channel sets trace and log attributes (`sonar.repo`, `sonar.branch`, `sonar.build_id`, `sonar.conclusion`) and a metric attribute (`sonar.conclusion`) for each accepted workflow run; logs are exported only when `OTEL_LOGS_EXPORTER=otlp` is set.
+To help you filter, each run's traces and logs carry `sonar.repo`, `sonar.branch`, `sonar.build_id`, and `sonar.conclusion`. Metrics carry only `sonar.conclusion`. [`.env.example`](.env.example) lists the variables.
 
 ## Evals
 
-[`evals`](evals) covers two smoke cases (`no-build` and `no-issues`):
+Evals are test conversations with a real model. [`evals`](evals) has two: `no-build` checks how the agent replies when no build is given, and `no-issues` checks that it reports nothing to fix when SonarQube finds nothing.
 
 ```bash
-pnpm eval:list    # list eval cases offline
-pnpm eval:smoke   # run smoke evals against a real model (requires Cursor credentials)
+pnpm eval:list    # list them; no credentials needed
+pnpm eval:smoke   # run them; needs a Cursor sign-in or CURSOR_API_KEY
 ```
 
 ## Deploy
 
 1. Edit `bot/lib/repos.ts`, `bot/lib/config.ts`, and `bot/instructions.md`.
-2. Connect GitHub in Cursor for the repositories to watch (`contents-write` permission) and configure a GitHub repository or organization webhook for **Workflow runs**.
-3. Connect SonarQube in Cursor to SonarQube Cloud, with your organization key and a token that can browse the projects your workflows analyze.
-4. Sign in to Cursor (`npx agent-sdk login` or set `CURSOR_API_KEY`), run `pnpm check`, commit and push your changes before deploying, and deploy:
+2. Connect GitHub in Cursor for the repositories to watch, with write access (`contents-write`). Build events arrive through this connection, so you don't need to create a GitHub webhook.
+3. Connect SonarQube in Cursor to SonarQube Cloud, with your organization key and a token that can browse your projects.
+4. Run `pnpm check`, then commit and push. Hosting builds from the pushed branch.
+5. Sign in and deploy. Name every repository from `REPOS`, each time you deploy:
 
    ```bash
-   pnpm check
-   pnpm dev                  # run server locally
-   npx agent-sdk deploy --dir .
+   npx agent-sdk login
+   npx agent-sdk deploy --dir . \
+     --cursor-events-repo owner/repo
    ```
 
-The agent's server runs on your machine under `pnpm dev`, or on Cursor hosting after `npx agent-sdk deploy --dir .`. The fixes run on a Cursor cloud VM: a checkout of the repository at the analyzed commit.
+The agent then listens for builds on Cursor hosting. To run it on your own machine instead, use `pnpm dev`. It still pushes branches and opens pull requests, so try it on a test repository.
 
 ## Layout
 
 ```text
 agent-sdk/sonar-fix/
 ├── bot/
-│   ├── agent.ts, instructions.md
-│   ├── channels/          github.ts
-│   ├── mcp-connections/   sonar.ts
-│   └── lib/               config.ts, repos.ts, run.ts
-├── test/                  sonar-fix.test.ts (offline unit & telemetry tests)
+│   ├── agent.ts           agent settings
+│   ├── instructions.md    what the model is told to do
+│   ├── channels/          github.ts (receives finished builds)
+│   ├── mcp-connections/   sonar.ts (read-only SonarQube connection)
+│   └── lib/               config.ts, repos.ts, run.ts (decides which builds count)
+├── test/                  sonar-fix.test.ts (tests with no network access)
 ├── evals/                 evals.config.ts, fix.eval.ts
-├── .env.example           OTLP environment variable template
+├── .env.example           telemetry variables
 ├── .gitignore
 ├── package.json
 ├── pnpm-lock.yaml

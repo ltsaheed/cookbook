@@ -1,26 +1,59 @@
 # FinOps analysis bot
 
-A scheduled [Agent SDK](https://cursor.com/docs/agent-sdk) agent. Every day at 20:00 UTC it reads one complete UTC day of Cursor agent turn runs and session runs and posts a report to Slack: one short parent message with the headline figures, then six replies in its thread, each with a PNG chart.
+This [Agent SDK](https://cursor.com/docs/agent-sdk) agent tells a team what its Cursor agents cost. FinOps means keeping track of what cloud and AI services cost, and who is spending the money. Every day the bot adds up the previous day's usage and posts it to Slack: a short summary, then six charts as replies in its thread.
 
-The charts and the Slack text are rendered in code from one computed report object. The same rows always produce the same charts and the same messages. The model does not choose numbers, colours, section order, or wording.
+Code calculates every number, draws every chart, and fills in every message. No AI model is involved in the daily report, so the same data always gives the same report.
 
 ![Failures and top tickets chart of the sample report](examples/standard-day/04-failures-and-tickets.png)
 
-This is one of the six charts in [`examples/standard-day`](examples/standard-day). They are built from [`sample-data/day.json`](sample-data/day.json) and need no Supabase URL and no Slack token. [Report format](#report-format) describes the charts and lists two more reference reports.
+This is one of the six charts in [`examples/standard-day`](examples/standard-day). They use made-up data from [`sample-data/day.json`](sample-data/day.json), so you can build them without a database or Slack. [Report format](#report-format) describes the charts and lists two more reference reports.
 
 Everything lives in one standalone agent project:
 
-- [`bot`](bot) holds the agent definition and prompt, the one schedule, the four tools, and the shared code: config, row parsing, metrics, the chart renderer, the Slack text and posting, and the read-only database client.
-- [`scripts`](scripts) and [`schema`](schema) hold the three read-only SQL query scripts and the only file that names physical tables and columns.
+- [`bot`](bot) holds the agent: its settings, schedule, and four tools, and the code that does the sums, draws the charts, and posts to Slack.
+- [`scripts`](scripts) holds the database queries and the scripts that build sample reports. [`schema`](schema) holds the names of your database tables and columns.
 - [`templates`](templates) holds the Slack message template.
-- [`sample-data`](sample-data) and [`examples`](examples) hold the sample rows and the committed reference reports built from them.
-- [`test`](test) holds fast offline tests, including the one that checks this README against the code.
-- [`evals`](evals) holds the one-message smoke eval and the report design evals, which grade every part of the rendered thread.
+- [`sample-data`](sample-data) and [`examples`](examples) hold made-up usage data and the reports built from it.
+- [`test`](test) holds tests that need no network access. One of them checks this README against the code.
+- [`evals`](evals) holds tests of the agent's behavior and of the report's design.
 
-> **Status.** Checked offline by the type check, the unit tests, the design evals, and `agent-sdk validate`. No test calls a live database or Slack workspace: the SQL is checked as text, and Slack posting against recorded requests. Start with `FINOPS_ANALYSIS_BOT_DELIVERY=file` and compare the charts with the samples before you turn on Slack.
+> **Status.** Checked with type checks, unit tests, design evals, and `agent-sdk validate`. It has not been tested against a live database or Slack workspace. Start with `FINOPS_ANALYSIS_BOT_DELIVERY=file`, which saves the report as files, and check the charts before you turn on Slack.
+
+## Why it exists
+
+Agent costs build up across many people, models, and tasks. Without a regular report, a team often finds out about a jump in spending only when the bill arrives, and then can't tell what caused it.
+
+This bot shows the cost every day, in a place the team already looks, and points to where it came from. That includes money spent on work that failed.
+
+## What it is used for
+
+- **Spotting unusual spending early:** the daily trend compares the day with the six days before it.
+- **Finding out where the money goes:** charts split it by team, model, type of work, and tool.
+- **Finding wasted spending:** see which failed runs and which stuck tickets cost the most.
+
+It helps engineering managers, platform teams, and finance partners who look after an AI budget.
+
+**What you get:** one Slack thread a day, with a six-line summary and six charts. It only reports. It doesn't send alerts, set limits, or change anything.
+
+**What it needs:** a Postgres database, such as Supabase, that already holds your agents' usage and cost data in the [two tables described below](#assumed-schema). This template doesn't collect that data. You can try it with the sample data first.
+
+## When it runs
+
+Every day at 20:00 UTC, for the previous full day in UTC. Monday evening's report covers all of Sunday. You can also [run it by hand](#run-it-locally) for any date.
+
+## Words used in this README
+
+- **Turn:** one request to an agent and the work it did in response.
+- **Session:** a whole conversation with an agent, made up of one or more turns.
+- **Parent message:** the Slack message that starts the thread. The charts are replies to it.
+- **Hash:** a short fingerprint of some data. If the data changes, so does the hash. The bot uses it to avoid posting the same report twice.
 
 ## Contents
 
+- [Why it exists](#why-it-exists)
+- [What it is used for](#what-it-is-used-for)
+- [When it runs](#when-it-runs)
+- [Words used in this README](#words-used-in-this-readme)
 - [At a glance](#at-a-glance)
 - [How it works](#how-it-works)
 - [Run the checks](#run-the-checks)
@@ -92,7 +125,7 @@ flowchart TD
   class MODEL model
 ```
 
-Green boxes are deterministic code with no model: the schedule, the tools, the row checks, the metrics, the charts, and the Slack text. Grey boxes are the data and Slack. The dashed box is the model, which is off the scheduled path. A person can start it with `agent-sdk run` or `agent-sdk chat`, and it can only call the same four tools. Build and post each re-run the query and the render, which the diagram shows once.
+Green boxes are deterministic code with no model: the same input always gives the same result. Grey boxes are the data and Slack. The dashed box is the model, which the daily report doesn't use. A person can start it with `agent-sdk run` or `agent-sdk chat`, and it can only call the same four tools. The build and post steps each read the data and draw the charts again. The diagram shows that once.
 
 1. The schedule fires and computes `reportDate` as the previous UTC day.
 2. It calls `load_turn_runs`, then `load_session_runs`. Each runs its query script as a child process and returns a row count, a total, and a hash of the rows. Rows never pass through the model.
@@ -100,7 +133,7 @@ Green boxes are deterministic code with no model: the schedule, the tools, the r
 4. It calls `post_daily_report`. This recomputes the same artifacts from a fresh query, stores them, posts the parent message, and uploads each chart as a reply in its thread. If that day's report hash was already posted, it returns `deduped` and does not call Slack.
 5. If any tool returns an error, the handler throws and the run fails. An error before step 4 posts nothing. If Slack fails partway through a thread, the next run for that date posts only the missing replies, in the same thread.
 
-Four design boundaries carry the architecture:
+Four choices keep the report correct:
 
 1. **No model on the schedule.** [`bot/schedules/daily-finops.ts`](bot/schedules/daily-finops.ts) calls the four tools with `callTool`, so no model turn starts and no session is created. The model is only reachable by a person, and its [instructions](bot/instructions.md) keep it to those tools.
 2. **One report object feeds everything.** [`bot/lib/metrics.ts`](bot/lib/metrics.ts) computes a single `IDailyReport`. [`bot/lib/highlights.ts`](bot/lib/highlights.ts) and [`bot/lib/sections.ts`](bot/lib/sections.ts) read only that object, so the parent message, the replies, and the charts cannot disagree.
@@ -333,7 +366,7 @@ Names from rows are escaped before they reach Slack, so a team named `<!channel>
 
 ## Assumed schema
 
-The real Supabase shape is unknown. Physical table and column names live only in [`schema/assumed-schema.ts`](schema/assumed-schema.ts). The query scripts read them from there.
+This template can't know what your database looks like, so it assumes the two tables below. If yours have different names, change them in one file. Table and column names are only in [`schema/assumed-schema.ts`](schema/assumed-schema.ts). The query scripts read them from there.
 
 ### `otel_turn_run`
 
@@ -482,11 +515,18 @@ It may not change sections, numbers, the Slack message, the SQL, the schema, or 
 
 ## Telemetry (OTLP)
 
-Set `OTEL_EXPORTER_OTLP_ENDPOINT` and the Agent SDK automatically sends traces and token-usage metrics to that OpenTelemetry endpoint. With no endpoint, export stays off. Logs are sent only when `OTEL_LOGS_EXPORTER=otlp` is also set. There is no cost metric, so estimate cost from the token usage. This telemetry is primarily used for downstream analysis, observability, and feeding agents like the FinOps analysis agent.
+Telemetry shows you what this bot itself did. It is separate from the usage data that the bot reports on. It is off by default. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to the address of an OpenTelemetry collector, and Agent SDK sends it:
+
+- **traces:** a step-by-step timeline of each run
+- **metrics:** counts, such as tokens used when a person messages the agent
+
+You don't need to add code. Logs are sent only if you also set `OTEL_LOGS_EXPORTER=otlp`.
+
+**Turning this on does not fill the report.** The bot reads the two tables in [Assumed schema](#assumed-schema), not OTLP. Your other agents can send OTLP data to a collector that stores it in your database, but you still have to turn it into those tables. Agent SDK sends token counts and no cost metric, so you need to calculate the cost, and add details such as the team and type of work, yourself.
 
 [`.env.example`](.env.example) includes commented-out OTLP variables (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`, and `OTEL_LOGS_EXPORTER`). [`bot/agent.ts`](bot/agent.ts) declares `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `OTEL_EXPORTER_OTLP_HEADERS` in `hosting.secretNames`.
 
-On Cursor hosting, set those secrets with `agent-sdk secret set` and add your collector host to `hosting.egressDomains` in `bot/agent.ts` before deploying. To send logs from a hosted agent, also add `OTEL_LOGS_EXPORTER` to `hosting.secretNames` and set it the same way.
+On Cursor hosting, set those secrets with `agent-sdk secret set` and add your collector host to `hosting.egressDomains` in `bot/agent.ts` before deploying. To set `OTEL_LOGS_EXPORTER` or `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` on a hosted agent, add its name to `hosting.secretNames` first. Grafana Cloud and Prometheus need the second one set to `cumulative`.
 
 ## Tests and evals
 
