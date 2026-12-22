@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { loadProject } from "@grok/agent-sdk";
 import agent from "../bot/agent.js";
+import artifacts from "../bot/artifacts.js";
 import figma from "../bot/host-connections/figma.js";
 
 const PROJECT_DIR = join(import.meta.dirname, "..");
@@ -36,4 +37,5 @@ test("the model has no shell, no edits and no direct Figma connection", async ()
   assert.equal(agent.local?.sandbox, true);
   assert.deepEqual(info.connections, []);
   assert.deepEqual("tools" in figma ? figma.tools : undefined, ["use_figma"]);
+  assert.equal(artifacts.agentTool, false, "the model must not read or write feedback");
 });

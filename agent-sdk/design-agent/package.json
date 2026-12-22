@@ -14,6 +14,7 @@
     "info": "agent-sdk info --dir . --json",
     "eval:list": "agent-sdk eval --dir . --list",
     "eval:smoke": "agent-sdk eval --dir . --tag smoke",
+    "feedback:export": "tsx scripts/export-feedback.ts",
     "dev": "agent-sdk dev --dir .",
     "check": "pnpm typecheck && pnpm test && pnpm validate"
   },

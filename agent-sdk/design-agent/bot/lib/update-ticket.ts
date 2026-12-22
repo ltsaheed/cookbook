@@ -12,11 +12,17 @@ export type TicketResult =
 
 type TicketDeps = Pick<Deps, "linear" | "kv">;
 
+/** Ends every comment this agent posts. The account it posts from can belong to a person. */
+const OWN_COMMENT = /`design-agent:[0-9a-f]{12}`\s*$/;
 const MAX_COMMENT_CHARS = 4_000;
 
 /** A run that a ticket started can only write to that ticket. */
 export function boundIssueKey(continuationKey: string | null | undefined, issueKey: string): string {
   return isIssueKey(continuationKey) ? continuationKey : issueKey;
+}
+
+export function isOwnComment(body: string): boolean {
+  return OWN_COMMENT.test(body);
 }
 
 export async function recordDesign(

@@ -48,7 +48,7 @@ export class FakeLinear implements ILinearClient {
     if (ticket === undefined) {
       throw new Error(`Linear has no issue ${issueKey}`);
     }
-    const { title, description } = ticket;
+    const { title, description, url, creatorId } = ticket;
     const labels = new Set(ticket.labels);
     for (const write of this.writes) {
       if (write.kind === "labels" && write.issueKey === issueKey) {
@@ -56,7 +56,7 @@ export class FakeLinear implements ILinearClient {
         write.edit.remove.forEach((label) => labels.delete(label));
       }
     }
-    return { issueKey, title, description, labels: [...labels] };
+    return { issueKey, title, description, labels: [...labels], url, creatorId };
   }
 
   async readComments(issueKey: string) {
@@ -71,5 +71,9 @@ export class FakeLinear implements ILinearClient {
 
   async editLabels(issueKey: string, edit: LabelEdit) {
     this.writes.push({ kind: "labels", issueKey, edit });
+  }
+
+  async readUserEmail(userId: string) {
+    return `${userId}@example.com`;
   }
 }

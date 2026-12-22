@@ -1,5 +1,7 @@
 import { defineTool } from "@grok/agent-sdk/tools";
 import { z } from "zod";
+import { askAboutTicket } from "../lib/ask-for-feedback.js";
+import { openFeedback } from "../lib/feedback-setup.js";
 import { openDeps } from "../lib/runtime.js";
 import { boundIssueKey, recordDesign } from "../lib/update-ticket.js";
 
@@ -20,6 +22,17 @@ export default defineTool({
   async execute({ issueKey, screens, summary }, ctx) {
     const key = boundIssueKey(ctx.session.continuationKey, issueKey);
     ctx.telemetry.setTraceAttributes({ "ticket.key": key, "ticket.action": "record" });
-    return recordDesign(openDeps(ctx), { issueKey: key, screens, summary });
+
+    const { linear, kv } = openDeps(ctx);
+    const result = await recordDesign({ linear, kv }, { issueKey: key, screens, summary });
+    if (result.status === "updated") {
+      const feedback = openFeedback(ctx);
+      await askAboutTicket(
+        { linear, kv, feedback, session: ctx.session },
+        { issueKey: key, screens },
+      );
+    }
+
+    return result;
   },
 });

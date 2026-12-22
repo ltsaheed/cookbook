@@ -1,3 +1,5 @@
+import type { IFeedbackSettings } from "./feedback/settings.js";
+
 export type Styling = "stylex" | "tailwind" | "css-variables";
 
 export type RepoConfig = {
@@ -18,6 +20,7 @@ export type DesignConfig = {
   labels: { required: string; ready: string };
   /** Page the agent adds to the screens file. It draws only there. */
   screensPage: string;
+  feedback: IFeedbackSettings;
 };
 
 export const designConfig: DesignConfig = {
@@ -33,6 +36,13 @@ export const designConfig: DesignConfig = {
   ],
   labels: { required: "ui-design-required", ready: "ui-design-ready" },
   screensPage: "Agent screens",
+  feedback: {
+    enabled: true,
+    slackUserIds: {},
+    lookupByEmail: true,
+    ask: { sampleRate: 1, minGapHours: 24 },
+    exportUserIds: [],
+  },
 };
 
 export function findRepo(repo: string): RepoConfig | undefined {
