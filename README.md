@@ -18,7 +18,11 @@ Run Cursor Cloud Agent workers on customer-managed AWS infrastructure with examp
 
 ## Agent SDK
 
-Templates for agents built with `@grok/agent-sdk`.
+Copyable agents defined as `@grok/agent-sdk` projects. Each example is a pnpm project: prompt, tools, and channels under `bot/`, unit tests in `test/`.
+
+### [Agent SDK examples](agent-sdk)
+
+The section layout and the rules for a new example are in [agent-sdk/CODING-STANDARDS.md](agent-sdk/CODING-STANDARDS.md). Bugbot checks that structure from [agent-sdk/.cursor/BUGBOT.md](agent-sdk/.cursor/BUGBOT.md).
 
 ### [FinOps analysis bot](agent-sdk/finops-analysis-bot)
 
