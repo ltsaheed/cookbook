@@ -2,7 +2,10 @@ import { defineTool } from "@grok/agent-sdk/tools";
 import { z } from "zod";
 import { actuate } from "../lib/actuate.js";
 import { buildSettings } from "../lib/config.js";
+import { openFeedback } from "../lib/feedback-setup.js";
+import { trackBuild } from "../lib/track-build.js";
 import tracker from "../lib/tracker.js";
+import type { LabelChange } from "../lib/types.js";
 
 export default defineTool({
   description:
@@ -13,8 +16,9 @@ export default defineTool({
       .describe("Issue key, such as ENG-123. Ignored when this run already names an issue."),
   }),
   async execute({ issueKey }, ctx) {
-    return actuate({
-      change: { action: "claim" },
+    const change: LabelChange = { action: "claim" };
+    const result = await actuate({
+      change,
       issueKey,
       continuationKey: ctx.session.continuationKey,
       prefix: buildSettings.labelPrefix,
@@ -23,5 +27,17 @@ export default defineTool({
       purpose: ctx.session.purpose,
       telemetry: ctx.telemetry,
     });
+
+    await trackBuild({
+      feedback: openFeedback(ctx),
+      mcp: ctx.host.mcp,
+      tracker,
+      change,
+      result,
+      issueKey,
+      continuationKey: ctx.session.continuationKey,
+      sessionId: ctx.session.id,
+    });
+    return result;
   },
 });

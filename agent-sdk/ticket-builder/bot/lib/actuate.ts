@@ -1,5 +1,6 @@
-import type { HostMcpCallResult, HostMcpRegistry } from "@grok/agent-sdk";
-import { boundIssueKey, labelNames } from "./parse-event.js";
+import type { HostMcpRegistry } from "@grok/agent-sdk";
+import { callTool, type LabelsResult, readComments, readLabels } from "./linear.js";
+import { boundIssueKey } from "./parse-event.js";
 import type { ActuateResult, LabelChange, PullRequestLinkResult, TrackerConfig } from "./types.js";
 
 export interface TurnTelemetry {
@@ -8,11 +9,8 @@ export interface TurnTelemetry {
   setLogAttributes(attributes: Record<string, string | number | boolean>): void;
 }
 
-const READ_ISSUE_TOOL = "get_issue";
-const LIST_COMMENTS_TOOL = "list_comments";
 const SAVE_COMMENT_TOOL = "save_comment";
 const SAVE_ISSUE_TOOL = "save_issue";
-const MAX_COMMENT_PAGES = 20;
 
 export interface ActuateInput {
   change: LabelChange;
@@ -126,7 +124,8 @@ export async function actuate(input: ActuateInput): Promise<ActuateResult> {
     if (!existing.ok) {
       return { status: "failed", message: existing.message };
     }
-    if (!alreadyCommented(existing.comments, postedComment, marker)) {
+    const bodies = existing.comments.map((entry) => entry.body.trim());
+    if (!alreadyCommented(bodies, postedComment, marker)) {
       const posted = await callTool({
         mcp: input.mcp,
         connectionName: input.tracker.writeConnection,
@@ -224,97 +223,6 @@ async function linkPullRequest(
   return linked.ok ? "linked" : "failed";
 }
 
-type LabelsResult = { ok: true; labels: string[] } | { ok: false; message: string };
-
-async function readLabels(
-  mcp: HostMcpRegistry,
-  connectionName: string,
-  issueKey: string,
-): Promise<LabelsResult> {
-  const read = await callTool({
-    mcp,
-    connectionName,
-    tool: READ_ISSUE_TOOL,
-    args: { id: issueKey },
-  });
-  if (!read.ok) {
-    return read;
-  }
-
-  const payload = resultPayload(read.result);
-  const issue = asRecord(payload) && asRecord(payload.issue) ? payload.issue : payload;
-  const labels = asRecord(issue) ? labelNames(issue.labels) : undefined;
-  return labels === undefined
-    ? { ok: false, message: "could not read the issue labels" }
-    : { ok: true, labels };
-}
-
-async function readComments(
-  mcp: HostMcpRegistry,
-  connectionName: string,
-  issueKey: string,
-): Promise<{ ok: true; comments: string[] } | { ok: false; message: string }> {
-  const comments: string[] = [];
-  let cursor: string | undefined;
-
-  for (let page = 0; page < MAX_COMMENT_PAGES; page += 1) {
-    const read = await callTool({
-      mcp,
-      connectionName,
-      tool: LIST_COMMENTS_TOOL,
-      args: { issueId: issueKey, limit: 250, ...(cursor === undefined ? {} : { cursor }) },
-    });
-    if (!read.ok) {
-      return read;
-    }
-
-    const payload = resultPayload(read.result);
-    const record = asRecord(payload) ? payload : {};
-    const entries = Array.isArray(payload) ? payload : (record.comments ?? record.nodes);
-    if (!Array.isArray(entries)) {
-      return { ok: false, message: "could not read the issue comments" };
-    }
-    for (const entry of entries) {
-      if (asRecord(entry) && typeof entry.body === "string") {
-        comments.push(entry.body.trim());
-      }
-    }
-
-    const pageInfo = asRecord(record.pageInfo) ? record.pageInfo : record;
-    const next = pageInfo.endCursor ?? pageInfo.nextCursor ?? pageInfo.cursor;
-    if (pageInfo.hasNextPage === false || (pageInfo.hasNextPage !== true && next == null)) {
-      return { ok: true, comments };
-    }
-    if (typeof next !== "string" || next === "" || next === cursor) {
-      break;
-    }
-    cursor = next;
-  }
-
-  return { ok: false, message: "could not read all of the issue comments" };
-}
-
-async function callTool(input: {
-  mcp: HostMcpRegistry;
-  connectionName: string;
-  tool: string;
-  args: Record<string, unknown>;
-}): Promise<{ ok: true; result: HostMcpCallResult } | { ok: false; message: string }> {
-  try {
-    const result = await input.mcp.callTool(input.connectionName, input.tool, input.args);
-    if (result.isError === true) {
-      return { ok: false, message: resultText(result) || `${input.tool} failed` };
-    }
-    return { ok: true, result };
-  } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-function resultPayload(result: HostMcpCallResult): unknown {
-  return result.structuredContent ?? tryParse(resultText(result));
-}
-
 function commentMarker(change: LabelChange, issueKey: string): string | undefined {
   switch (change.action) {
     case "claim":
@@ -339,27 +247,4 @@ function alreadyCommented(
     return comments.some((body) => body.includes(marker));
   }
   return comments.includes(comment);
-}
-
-function resultText(result: HostMcpCallResult): string {
-  return result.content
-    .map((part) => ("text" in part && typeof part.text === "string" ? part.text : ""))
-    .filter((part) => part !== "")
-    .join("\n")
-    .trim();
-}
-
-function tryParse(text: string): unknown {
-  if (text === "") {
-    return undefined;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-function asRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
