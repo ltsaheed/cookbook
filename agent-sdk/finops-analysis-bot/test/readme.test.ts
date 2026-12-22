@@ -28,12 +28,16 @@ type PackageJson = {
 };
 
 const root = projectRoot();
-const skippedFolders = new Set(["node_modules"]);
 const readme = read("README.md");
 
 function read(relative: string): string {
   return fs.readFileSync(path.join(root, relative), "utf8");
 }
+
+/** Local state such as `.agent-serve/`, which `pnpm dev` leaves behind. */
+const gitIgnored = new Set(
+  read(".gitignore").split("\n").map((line) => line.trim().replace(/\/$/, "")).filter(Boolean),
+);
 
 /** Text under a heading, up to the next heading of the same or a higher level. */
 function section(title: string, level = 2, text = readme): string {
@@ -215,8 +219,7 @@ function treeEntries(tree: string): TreeEntry[] {
 }
 
 test("README layout tree lists every file on its own line, and every listed path exists", () => {
-  const skip = new Set([...read(".gitignore").split("\n").map((line) => line.trim()).filter(Boolean), ".gitkeep"]);
-  const onDisk = filesUnder("", skip).sort();
+  const onDisk = filesUnder("", gitIgnored).sort();
   const entries = treeEntries(fenced(section("Layout"))[0] ?? "");
   const collapsed = entries.filter((entry) => entry.collapsed).map((entry) => entry.path);
   assert.deepEqual(
@@ -245,7 +248,7 @@ test("README intro names every top-level folder and its role", () => {
   const intro = readme.slice(0, readme.indexOf("\n## "));
   const folders = fs
     .readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !skippedFolders.has(entry.name))
+    .filter((entry) => entry.isDirectory() && !gitIgnored.has(entry.name))
     .map((entry) => entry.name)
     .sort();
   const named = unique(

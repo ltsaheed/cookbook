@@ -187,9 +187,11 @@ cp .env.example .env.local
 Fill in the read-only URL, the business id, and the Slack values in `.env.local`. `agent-sdk dev` and `agent-sdk serve` read `.env.local` on start. `tool call` and the scripts do not, so pass the file to Node:
 
 ```bash
-node --env-file=.env.local node_modules/.bin/agent-sdk tool call load_turn_runs --dir . --input '{"reportDate":"2026-11-29"}'
+node --env-file=.env.local node_modules/@grok/agent-sdk/dist/bin/agent-serve.js tool call load_turn_runs --dir . --input '{"reportDate":"2026-11-29"}'
 node --env-file=.env.local --import tsx scripts/run-report.ts --date 2026-11-29 --out /tmp/finops-out
 ```
+
+The first command names the CLI's JavaScript file because `node_modules/.bin/agent-sdk` is a shell script in a pnpm install, and Node cannot run it.
 
 Leave `FINOPS_ANALYSIS_BOT_DELIVERY=file` until the PDF looks right. With `slack`, a `post_daily_report` call posts to the channel.
 
@@ -484,11 +486,11 @@ It may not change sections, numbers, the Slack message, the SQL, the schema, or 
 
 ## Telemetry (OTLP)
 
-When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the Agent SDK automatically exports traces and token/cost metrics to any OpenTelemetry endpoint (and stays off when unset). This telemetry is primarily used for downstream analysis, observability, and feeding agents like the FinOps analysis agent.
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` and the Agent SDK automatically sends traces and token-usage metrics to that OpenTelemetry endpoint. With no endpoint, export stays off. Logs are sent only when `OTEL_LOGS_EXPORTER=otlp` is also set. There is no cost metric, so estimate cost from the token usage. This telemetry is primarily used for downstream analysis, observability, and feeding agents like the FinOps analysis agent.
 
-[`.env.example`](.env.example) includes commented-out OTLP variables (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, and `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`). [`bot/agent.ts`](bot/agent.ts) declares `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `OTEL_EXPORTER_OTLP_HEADERS` in `hosting.secretNames`.
+[`.env.example`](.env.example) includes commented-out OTLP variables (`OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`, and `OTEL_LOGS_EXPORTER`). [`bot/agent.ts`](bot/agent.ts) declares `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`, and `OTEL_EXPORTER_OTLP_HEADERS` in `hosting.secretNames`.
 
-On Cursor hosting, set those secrets with `agent-sdk secret set` and add your collector host to `hosting.egressDomains` in `bot/agent.ts` before deploying.
+On Cursor hosting, set those secrets with `agent-sdk secret set` and add your collector host to `hosting.egressDomains` in `bot/agent.ts` before deploying. To send logs from a hosted agent, also add `OTEL_LOGS_EXPORTER` to `hosting.secretNames` and set it the same way.
 
 ## Tests and evals
 
@@ -499,7 +501,7 @@ pnpm test
 | File | Covers |
 | --- | --- |
 | `test/report.test.ts` | Rounding, the previous-day rule, every sample figure, two PDF renders matching byte for byte and matching the committed sample, section order, the cover's results and contents, the logo header and footer on every page, the three committed example reports against a fresh run, the script pipeline against the in-memory render, an empty day, and the Slack upload requests |
-| `test/sql.test.ts` | The SQL is parameterized and read only, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
+| `test/sql.test.ts` | The SQL is parameterized and read only, rows parse with the timestamp and cost values Postgres sends, a renamed column changes only the interpolated name, `seed.sql` matches its generator, a bad timezone or channel value is rejected, and the cron is set only in code |
 | `test/agent.test.ts` | Hosted egress lists the Slack hosts and any other entry is an exact `host:port`, and the schedule uses `REPORT_CRON_UTC` |
 | `test/report-design.test.ts` | Every report design eval case below, and that each design check fails when its part of the report is broken on purpose |
 | `test/readme.test.ts` | This README against the code. See [Keeping this README current](#keeping-this-readme-current) |
